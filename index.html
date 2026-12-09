@@ -34,6 +34,7 @@
       <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
       <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
       <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
+      <symbol id="i-pages" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/><path d="M14 5h7M14 9h5M14 15h7M14 19h5"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
     </svg>
 
@@ -108,6 +109,11 @@
         <button class="btn ico" id="next" aria-label="Հաջորդ էջ"><svg><use href="#i-right" /></svg></button>
       </nav>
     </main>
+    <aside id="side" aria-label="Էջեր">
+      <div class="shd"><b>Էջեր</b><span id="sideN"></span></div>
+      <div id="sideList"></div>
+    </aside>
+    <button class="btn ico" id="sideBtn" title="Էջերի ցուցակ" aria-label="Էջերի ցուցակ" aria-pressed="true"><svg><use href="#i-pages" /></svg></button>
     <button class="btn" id="exitFull" title="Դուրս գալ (Esc)"><svg><use href="#i-unfull" /></svg><span>Դուրս գալ</span></button>
     <div id="hl"></div>
     <div id="drop"><div><svg><use href="#i-open" /></svg>Գցիր գիրքը այստեղ<small>PDF · EPUB · TXT</small></div></div>

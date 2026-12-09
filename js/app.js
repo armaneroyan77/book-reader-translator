@@ -38,6 +38,7 @@
     $("unit").textContent = r.unit;
     $("tocBtn").disabled = !(r.toc && r.toc.length);
     bookEl.className = "book" + (r.flow ? " flow" : "") + (night ? " night" : "");
+    buildSide();
     const s = store.get("bt-pos:" + r.title, 0);
     await goTo(s < r.n ? s : 0);
   }
@@ -52,6 +53,7 @@
     $("next").disabled = i >= R.n - 1;
     document.querySelector("#rp i").style.width = (R.n > 1 ? ((i + 1) / R.n) * 100 : 100) + "%";
     store.set("bt-pos:" + R.title, i);
+    markSide();
     const my = ++job;
     try {
       await R.show(i, frag, my);
@@ -108,6 +110,7 @@
       if (!v && d.fullscreenElement) d.exitFullscreen().catch(() => {});
     } catch (e) {}
     if (typeof resetPull === "function") resetPull();
+    if (v) markSide(true);
   }
   $("fullBtn").onclick = () => setFull(!full);
   $("exitFull").onclick = () => setFull(false);
@@ -115,6 +118,97 @@
   document.addEventListener("fullscreenchange", () => {
     if (!document.fullscreenElement && full) setFull(false);
   });
+
+  /* ---------- side page list (full screen mode) ----------
+     Ձախ կողմում բոլոր էջերը իրար տակ. սեղմիր՝ անցնելու համար։
+     PDF-ի համար փոքր նկարներ են (նկարվում են միայն երբ երևում են), մնացածի համար՝ անուն/տեքստ։ */
+  const sideList = $("sideList");
+  let sideObs = null,
+    thumbQ = [],
+    thumbBusy = false,
+    sideFor = null;
+  let sideOpen = store.get("bt-side", innerWidth > 820);
+  function setSide(v) {
+    sideOpen = v;
+    store.set("bt-side", v);
+    document.body.classList.toggle("side", v);
+    $("sideBtn").classList.toggle("on", v);
+    $("sideBtn").setAttribute("aria-pressed", v);
+    if (v) markSide(true);
+  }
+  $("sideBtn").onclick = () => setSide(!sideOpen);
+  setSide(sideOpen);
+  function buildSide() {
+    if (!R || sideFor === R) return;
+    sideFor = R;
+    thumbQ = [];
+    if (sideObs) sideObs.disconnect();
+    const labels = {};
+    (function walk(a) {
+      (a || []).forEach((x) => {
+        if (x.i >= 0 && !(x.i in labels)) labels[x.i] = x.t;
+        walk(x.kids);
+      });
+    })(R.toc);
+    $("sideN").textContent = R.n;
+    let h = "";
+    for (let i = 0; i < R.n; i++) {
+      let inner = "";
+      if (!R.thumb) {
+        const t = labels[i] || "";
+        const body = R.label ? R.label(i) : "";
+        inner = `<div class="tx">${t ? `<b>${esc(t)}</b>` : ""}${body ? esc(body) : t ? "" : `<i>${esc(R.unit)} ${i + 1}</i>`}</div>`;
+      }
+      h += `<button class="sp" data-i="${i}" title="${esc(R.unit)} ${i + 1}"><div class="th${R.thumb ? " pdf" : ""}">${inner}</div><span>${i + 1}</span></button>`;
+    }
+    sideList.innerHTML = h;
+    if (R.thumb) {
+      const my = R;
+      sideObs = new IntersectionObserver(
+        (es) =>
+          es.forEach((e) => {
+            if (!e.isIntersecting) return;
+            sideObs.unobserve(e.target);
+            thumbQ.push([my, e.target]);
+            pumpThumbs();
+          }),
+        { root: sideList, rootMargin: "400px 0px" },
+      );
+      sideList.querySelectorAll(".th").forEach((t) => sideObs.observe(t));
+    }
+    markSide(true);
+  }
+  async function pumpThumbs() {
+    if (thumbBusy) return;
+    thumbBusy = true;
+    while (thumbQ.length) {
+      const [r, el] = thumbQ.shift();
+      if (r !== R) continue;
+      try {
+        const cv = await r.thumb(+el.parentElement.dataset.i, 150);
+        if (r === R) el.replaceChildren(cv);
+      } catch (e) {}
+    }
+    thumbBusy = false;
+  }
+  function markSide(center) {
+    const old = sideList.querySelector(".sp.cur");
+    if (old) old.classList.remove("cur");
+    const b = sideList.querySelector(`.sp[data-i="${cur}"]`);
+    if (!b) return;
+    b.classList.add("cur");
+    if (!full || !sideOpen) return;
+    const lr = sideList.getBoundingClientRect(),
+      br = b.getBoundingClientRect();
+    if (center || br.top < lr.top || br.bottom > lr.bottom)
+      sideList.scrollTop += br.top - lr.top - (lr.height - br.height) / 2;
+  }
+  sideList.onclick = (e) => {
+    const b = e.target.closest(".sp");
+    if (!b) return;
+    goTo(+b.dataset.i);
+    if (innerWidth <= 820) setSide(false);
+  };
 
   /* ---------- page turning by scrolling ----------
      Էջի վերջում շարունակում ես ոլորել ներքև → հաջորդ էջ.
@@ -166,7 +260,7 @@
     "wheel",
     (e) => {
       if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-      if (e.target.closest && e.target.closest("#pop, .dlg, pre, table, textarea")) return;
+      if (e.target.closest && e.target.closest("#pop, .dlg, pre, table, textarea, #side")) return;
       const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
       addPull(dy);
       clearTimeout(pullTimer);
@@ -178,7 +272,7 @@
   addEventListener(
     "touchstart",
     (e) => {
-      ty = e.touches.length === 1 && !e.target.closest("#pop, .dlg") ? e.touches[0].clientY : null;
+      ty = e.touches.length === 1 && !e.target.closest("#pop, .dlg, #side") ? e.touches[0].clientY : null;
       pull = 0;
     },
     { passive: true },
@@ -359,6 +453,7 @@
       n: Math.max(1, parts.length),
       unit: "Էջ",
       flow: true,
+      label: (i) => (parts[i] || "").trim().slice(0, 160),
       show: async (i) => {
         bookEl.innerHTML = '<div class="bk txt">' + esc(parts[i] || "") + "</div>";
       },
@@ -427,7 +522,7 @@
     const navItem = Object.values(man).find((m) => /\bnav\b/.test(m.props));
     const mk = (t, href, base, kids) => {
       const [p, frag] = resolveHref(base, href);
-      return { t, kids, go: () => goTo(Math.max(0, idxOf(p)), frag) };
+      return { t, kids, i: idxOf(p), go: () => goTo(Math.max(0, idxOf(p)), frag) };
     };
     const resolveHref = (base, href) => {
       const h = href || "";
@@ -704,6 +799,16 @@
       pdf: true,
       toc,
       goDest,
+      thumb: async (i, w) => {
+        const page = await doc.getPage(i + 1);
+        const base = page.getViewport({ scale: 1 });
+        const vp = page.getViewport({ scale: (w / base.width) * 2 });
+        const cv = document.createElement("canvas");
+        cv.width = Math.floor(vp.width);
+        cv.height = Math.floor(vp.height);
+        await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+        return cv;
+      },
       show: async (i, frag, my) => {
         if (pdfTask) {
           try {
