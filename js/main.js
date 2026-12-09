@@ -33,3 +33,8 @@ const openSample = () =>
   );
 document.querySelector(".brand").onclick = openSample; // լոգոն վերադարձնում է սկզբնական էջ
 openSample();
+
+/* service worker (sw.js). ծրագիրը քեշից, առանց ինտերնետի, և «տեղադրել» հեռախոսում։
+   Գրանցում ենք էջը բեռնվելուց հետո, որ առաջին բացումը չդանդաղի։ file://-ում և հին բրաուզերներում չկա։ */
+if ("serviceWorker" in navigator && location.protocol !== "file:")
+  addEventListener("load", () => navigator.serviceWorker.register("sw.js").catch((e) => console.warn("sw", e)));

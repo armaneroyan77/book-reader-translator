@@ -5,7 +5,7 @@ import { state } from "../state.js";
 /* ---------- PDF: the real page picture + invisible text layer for clicking ---------- */
 async function pdfLib() {
   if (window.__pdf) return window.__pdf;
-  // pdf.js 6.2.108 (legacy build)՝ մեր vendor/ պանակից, ոչ թե CDN-ից (երրորդ կողմի script չենք աշխատեցնում).
+  // pdf.js 6.2.108 (modern build)՝ մեր vendor/ պանակից, ոչ թե CDN-ից (երրորդ կողմի script չենք աշխատեցնում).
   // բացարձակ URL է պետք, որովհետև Blob worker-ի ներսում հարաբերական հասցեն չի աշխատի
   const B = new URL("../../vendor/pdfjs/", import.meta.url).href;
   const lib = await import(B + "pdf.min.mjs");
@@ -84,6 +84,57 @@ export async function pdfReader(f, name, ctx) {
     toc = walk(ol);
   } catch (e) {}
   let noText = 0;
+  /* էջի չափը և պիքսելների խտությունը. հեռախոսում (≤600px) devicePixelRatio-ն սահմանափակում ենք 2-ով
+     (3x էկրանին canvas-ը 2.25 անգամ ավելի մեծ կլիներ, իսկ տարբերությունը գրեթե չի երևում) */
+  const layout = (page) => {
+    const base = page.getViewport({ scale: 1 });
+    const avail = Math.max(280, bookEl.parentElement.clientWidth - 2);
+    const scale = (Math.min(avail, 860) / base.width) * state.zoom;
+    const dpr = Math.min(window.devicePixelRatio || 1, matchMedia("(max-width: 600px)").matches ? 2 : 2.5);
+    return { scale, dpr, vp: page.getViewport({ scale }) };
+  };
+  const draw = (page, L) => {
+    const cv = document.createElement("canvas");
+    cv.width = Math.floor(L.vp.width * L.dpr);
+    cv.height = Math.floor(L.vp.height * L.dpr);
+    const task = page.render({
+      canvasContext: cv.getContext("2d"),
+      viewport: L.vp,
+      transform: L.dpr !== 1 ? [L.dpr, 0, 0, L.dpr, 0, 0] : null,
+    });
+    return { cv, task };
+  };
+  /* հաջորդ էջը նախապես նկարում ենք ֆոնում, որ «Հաջորդ»-ը անմիջապես ցույց տա այն։
+     Եթե օգտատերը գնում է այլ էջ, կամ չափը փոխվել է, նախանկարը չեղարկվում է։ */
+  let pre = null; // { i, key, cv, task }
+  const preKey = (i, L) => i + ":" + L.scale.toFixed(5) + ":" + L.dpr;
+  function cancelPre() {
+    if (pre && pre.task) {
+      try {
+        pre.task.cancel();
+      } catch (e) {}
+    }
+    pre = null;
+  }
+  function prerender(i, my) {
+    cancelPre();
+    if (i >= doc.numPages) return;
+    const p = (pre = { i });
+    (window.requestIdleCallback || setTimeout)(async () => {
+      if (pre !== p || my !== state.job) return;
+      try {
+        const page = await doc.getPage(i + 1);
+        if (pre !== p || my !== state.job) return;
+        const L = layout(page);
+        const d = draw(page, L);
+        Object.assign(p, { key: preKey(i, L), cv: d.cv, task: d.task });
+        await d.task.promise;
+        p.done = true;
+      } catch (e) {
+        if (pre === p) pre = null; // չեղարկված կամ սխալ. show()-ը կնկարի սովորական ձևով
+      }
+    }, { timeout: 1500 });
+  }
   return {
     title,
     src: f.name,
@@ -92,12 +143,15 @@ export async function pdfReader(f, name, ctx) {
     flow: false,
     pdf: true,
     toc,
-    dispose: () => doc.destroy(),
+    dispose: () => {
+      cancelPre();
+      doc.destroy();
+    },
     goDest,
     thumb: async (i, w) => {
       const page = await doc.getPage(i + 1);
       const base = page.getViewport({ scale: 1 });
-      const vp = page.getViewport({ scale: (w / base.width) * 2 });
+      const vp = page.getViewport({ scale: (w / base.width) * 1.5 }); // 1.5x. բավական սուր է, և 2x-ից ~45% արագ
       const cv = document.createElement("canvas");
       cv.width = Math.floor(vp.width);
       cv.height = Math.floor(vp.height);
@@ -110,20 +164,22 @@ export async function pdfReader(f, name, ctx) {
           pdfTask.cancel();
         } catch (e) {}
       }
+      if (pre && pre.i !== i) cancelPre(); // գնացին ոչ թե հաջորդ, այլ ուրիշ էջ
       const page = await doc.getPage(i + 1);
       if (my !== state.job) return;
-      const base = page.getViewport({ scale: 1 });
-      const avail = Math.max(280, bookEl.parentElement.clientWidth - 2);
-      const scale = (Math.min(avail, 860) / base.width) * state.zoom;
-      const vp = page.getViewport({ scale });
+      const L = layout(page);
+      const { scale, vp } = L;
       const pp = document.createElement("div");
       pp.className = "pp";
       pp.style.width = vp.width + "px";
       pp.style.height = vp.height + "px";
-      const cv = document.createElement("canvas");
-      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
-      cv.width = Math.floor(vp.width * dpr);
-      cv.height = Math.floor(vp.height * dpr);
+      // նախապես նկարված էջ (նույն չափով)՝ օգտագործում ենք, հակառակ դեպքում նկարում ենք հիմա
+      let d = null;
+      if (pre && pre.i === i && pre.key === preKey(i, L) && pre.task) d = { cv: pre.cv, task: pre.task };
+      else if (pre && pre.i === i) cancelPre();
+      pre = null;
+      if (!d) d = draw(page, L);
+      const cv = d.cv;
       const tl = document.createElement("div");
       tl.className = "textLayer";
       pp.style.setProperty("--total-scale-factor", scale);
@@ -133,11 +189,7 @@ export async function pdfReader(f, name, ctx) {
       bookEl.innerHTML = "";
       bookEl.style.maxWidth = Math.max(vp.width + 2, 300) + "px";
       bookEl.appendChild(pp);
-      pdfTask = page.render({
-        canvasContext: cv.getContext("2d"),
-        viewport: vp,
-        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
-      });
+      pdfTask = d.task;
       try {
         await pdfTask.promise;
       } catch (e) {
@@ -178,6 +230,7 @@ export async function pdfReader(f, name, ctx) {
         console.warn("links", e);
       }
       page.cleanup();
+      if (my === state.job) prerender(i + 1, my);
     },
   };
 }

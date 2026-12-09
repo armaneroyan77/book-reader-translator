@@ -2,6 +2,7 @@ import { $, esc, store, norm, clean } from "./utils.js";
 import { state } from "./state.js";
 import { gCode, google, claudeTr, hasClaude } from "./translate.js";
 import { ctxOf } from "./word-pick.js";
+import { trGet, trSet } from "./trcache.js";
 import { words, wKey, setSaved } from "./vocab.js";
 
 /* ---------- translation slip ---------- */
@@ -51,22 +52,7 @@ export function place(r) {
   }
 }
 const phone = matchMedia("(max-width: 600px)");
-/* Google-ի թարգմանությունների մշտական քեշ localStorage-ում. բանալին՝ լեզու + բառ
-   (Google-ը համատեքստը հաշվի չի առնում), առավելագույնը ~2000 գրառում */
-const TR_MAX = 2000;
-const trGet = (lang, w) => store.get("bt-tr:" + lang + ":" + w, null);
-function trSet(lang, w, res) {
-  const k = "bt-tr:" + lang + ":" + w;
-  const idx = store.get("bt-tr-idx", []).filter((x) => x !== k);
-  idx.push(k);
-  while (idx.length > TR_MAX) {
-    try {
-      localStorage.removeItem(idx.shift());
-    } catch (e) {}
-  }
-  store.set(k, res);
-  store.set("bt-tr-idx", idx);
-}
+// Google-ի թարգմանությունների մշտական քեշը՝ trcache.js (IndexedDB, LRU 2000)
 export async function show(text, r, phrase) {
   hide();
   state.curRange = r;
@@ -84,7 +70,8 @@ export async function show(text, r, phrase) {
   place(r);
   const key = [lang, state.curWord.k].join("|");
   if (cache[key]) return fill(cache[key]);
-  const stored = trGet(lang, state.curWord.k);
+  const stored = await trGet(lang, state.curWord.k);
+  if (state.curRange !== r) return; // այդ ընթացքում սեղմել են այլ բառի վրա կամ փակել են
   if (stored) {
     cache[key] = stored;
     return fill(stored);

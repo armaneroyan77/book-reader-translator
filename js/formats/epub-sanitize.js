@@ -97,7 +97,7 @@ function allowedAttr(el, name) {
 /**
  * @param body   DOMParser-ի փաստաթղթի body-ն (անգործուն, ոչինչ չի բեռնվում)
  * @param path   գլխի ճանապարհը zip-ում
- * @param res    { blobUrl, dataUrl, resolve, resolveHref } — epub.js-ի ռեսուրսների ֆունկցիաները
+ * @param res    { blobUrl, resolve, resolveHref } — epub.js-ի ռեսուրսների ֆունկցիաները
  */
 export async function sanitizeBody(body, path, res) {
   const jobs = []; // async աշխատանքներ (նկարներ, style url) — կատարում ենք ծառը մաքրելուց հետո
@@ -216,7 +216,7 @@ export async function sanitizeBody(body, path, res) {
         if (u.startsWith("#") && u.length > 1) to = `url("#${P}${u.slice(1)}")`;
         else if (/^data:image\//i.test(u)) to = m[0];
         else if (u && !hasScheme(u)) {
-          const d = await res.dataUrl(res.resolve(path, u));
+          const d = await res.blobUrl(res.resolve(path, u));
           if (d) to = `url("${d}")`;
         }
         if (!to) {

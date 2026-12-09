@@ -20,6 +20,13 @@
   --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 12px 32px -12px rgb(60 40 20 / 0.28);
   --ui: "Noto Sans Armenian", "Noto Sans", system-ui, sans-serif;
   --serif: Literata, Georgia, serif;
+  /* գիշերային էջ (EPUB/TXT). նույն գույները, որ առաջ ստացվում էին filter: invert-ով, բայց առանց filter-ի */
+  --npg: #23211c;
+  --nink: #d6d0c7;
+  --nlink: #d28d62;
+  --ncode: #302c24;
+  --nline: #4b4335;
+  --glass-solid: rgb(239 232 220 / 0.96);
 }
 :root[data-theme="dark"] {
   color-scheme: dark;
@@ -35,6 +42,7 @@
   --acc2: #f5a26a;
   --accsoft: rgb(240 138 69 / 0.14);
   --glass: rgb(20 17 13 / 0.78);
+  --glass-solid: rgb(20 17 13 / 0.96);
   --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 36px -12px rgb(0 0 0 / 0.7);
 }
 * {
@@ -338,7 +346,10 @@ main {
     12px 12px 0 0 rgb(60 40 20 / 0.08);
   overflow-x: auto;
   position: relative;
-  transition: filter 0.25s;
+  transition:
+    filter 0.25s,
+    background-color 0.25s,
+    color 0.25s;
 }
 :root[data-theme="dark"] .book {
   box-shadow:
@@ -351,12 +362,37 @@ main {
      և չի կարող ծածկել ծրագրի ինտերֆեյսը */
   contain: paint;
 }
-.book.night {
+/* Գիշերային ռեժիմ. PDF-ի էջը (canvas) շրջում ենք filter-ով, իսկ EPUB/TXT-ում՝ գույների փոփոխականներ.
+   filter-ը ամբողջ էջի վրա ծանր է հեռախոսում (ամեն ոլորման ժամանակ վերանկարվում է)։
+   Գրքի CSS-ի գույներից փոխում ենք միայն տեքստի և ֆոնի գույնը։ */
+.book.night:not(.flow) {
   filter: invert(0.88) hue-rotate(180deg) sepia(0.12);
 }
-.book.night.flow img,
-.book.night.flow svg image,
-.book.night.flow video {
+.book.night.flow {
+  background: var(--npg);
+  color: var(--nink);
+}
+.book.night.flow .bk,
+.book.night.flow .bk :not(svg, svg *) {
+  color: var(--nink) !important;
+  background-color: transparent !important;
+}
+.book.night.flow .bk a,
+.book.night.flow .bk a :not(svg, svg *) {
+  color: var(--nlink) !important;
+}
+.book.night.flow .bk pre {
+  background-color: var(--ncode) !important;
+}
+.book.night.flow .bk td,
+.book.night.flow .bk th {
+  border-color: var(--nline);
+}
+/* գծագրերը (inline SVG) փոքր են. դրանք շրջում ենք նույն filter-ով, որ տեսքը չփոխվի */
+.book.night.flow .bk svg {
+  filter: invert(0.88) hue-rotate(180deg) sepia(0.12);
+}
+.book.night.flow svg image {
   filter: invert(1) hue-rotate(180deg);
 }
 .bk {
@@ -1578,5 +1614,23 @@ html {
   }
   body.full.side #sideBtn {
     left: 12px;
+  }
+
+  /* --- performance: backdrop-filter (blur) հեռախոսում ծանր է ոլորելիս. կիսաթափանցիկ միագույն ֆոն --- */
+  header,
+  .pager,
+  #exitFull,
+  body.full #sideBtn,
+  #side,
+  .dlg,
+  #drop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .pager,
+  #exitFull,
+  body.full #sideBtn,
+  #side {
+    background: var(--glass-solid); /* header-ն արդեն միագույն է (var(--bg)) */
   }
 }

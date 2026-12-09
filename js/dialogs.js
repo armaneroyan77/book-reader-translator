@@ -1,7 +1,6 @@
 import { $, esc, hash, openDlg } from "./utils.js";
 import { state } from "./state.js";
 import { open } from "./reader.js";
-import { txtReader } from "./formats/txt.js";
 
 /* ---------- dialogs ---------- */
 document
@@ -17,10 +16,11 @@ $("pasteBtn").onclick = () => {
   openDlg("pasteDlg");
   $("pasteTa").focus();
 };
-$("pasteOk").onclick = () => {
+$("pasteOk").onclick = async () => {
   const t = $("pasteTa").value;
   if (!t.trim()) return;
   $("pasteDlg").classList.remove("show");
+  const { txtReader } = await import("./formats/txt.js"); // բեռնվում է միայն առաջին անգամ
   open(txtReader(t.trim().split("\n")[0].slice(0, 60), "Տեղադրված տեքստ", t), "t:" + hash(t));
 };
 $("tocBtn").onclick = () => {

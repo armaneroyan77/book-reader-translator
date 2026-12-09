@@ -27,8 +27,30 @@ const resolve = (from, rel) => {
     return rel;
   }
 };
+/* JSZip-ը (vendor/) բեռնում ենք միայն առաջին EPUB-ը բացելիս. դասական script է, integrity-ով */
+let zipP = null;
+const loadZip = () =>
+  window.JSZip
+    ? Promise.resolve(window.JSZip)
+    : (zipP ||= new Promise((ok, bad) => {
+        const s = document.createElement("script");
+        s.src = new URL("../../vendor/jszip/jszip.min.js", import.meta.url).href;
+        s.integrity = "sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg==";
+        s.onload = () => (window.JSZip ? ok(window.JSZip) : bad(new Error("no JSZip")));
+        s.onerror = () => {
+          zipP = null; // հաջորդ անգամ նորից կփորձենք
+          s.remove();
+          bad(new Error("JSZip load failed"));
+        };
+        document.head.append(s);
+      }));
 export async function epubReader(f, name, ctx) {
-  if (!window.JSZip) throw { msg: "EPUB կարդալու գրադարանը չբեռնվեց։ Ստուգիր ինտերնետը։" };
+  let JSZip;
+  try {
+    JSZip = await loadZip();
+  } catch (e) {
+    throw { msg: "EPUB կարդալու գրադարանը չբեռնվեց։ Ստուգիր ինտերնետը։" };
+  }
   const zip = await JSZip.loadAsync(f);
   /* zip-ռումբերից պաշտպանություն. չափերը կարդում ենք central directory-ից, մինչև որևէ բան բացելը
      (JSZip-ը բացելիս ստուգում է, որ իրական չափը համընկնի գրվածի հետ) */
@@ -131,35 +153,29 @@ export async function epubReader(f, name, ctx) {
       if (nm) toc = walk(nm);
     }
   }
-  /* resources */
-  const blobs = {},
-    datas = {};
-  const blobUrl = async (p) => {
-    if (blobs[p]) return blobs[p];
-    const z = zf(p);
-    if (!z) return "";
-    const b = await z.async("uint8array");
-    return (blobs[p] = URL.createObjectURL(
-      new Blob([b], { type: MIME[ext(p)] || "application/octet-stream" }),
-    ));
-  };
-  const dataUrl = async (p) => {
-    if (datas[p]) return datas[p];
-    const z = zf(p);
-    if (!z) return "";
-    return (datas[p] =
-      "data:" + (MIME[ext(p)] || "application/octet-stream") + ";base64," + (await z.async("base64")));
-  };
+  /* resources: նկարներ, տառատեսակներ, CSS-ի ֆոններ → blob: URL (base64 data:-ից ~33% փոքր և արագ է,
+     և CSS-ի տեքստում մեծ տող չի լինում)։ Ջնջվում են dispose()-ում, երբ այլ գիրք է բացվում։ */
+  const blobs = {}; // ճանապարհ → Promise<URL>
+  const urls = [];
+  const blobUrl = (p) =>
+    (blobs[p] ||= (async () => {
+      const z = zf(p);
+      if (!z) return "";
+      const b = await z.async("uint8array");
+      const u = URL.createObjectURL(new Blob([b], { type: MIME[ext(p)] || "application/octet-stream" }));
+      urls.push(u);
+      return u;
+    })());
   const cssCache = {};
   async function cssFrom(path, text) {
-    // url()-ները՝ zip-ից (data:), #id-ը և ներկառուցված data:image/font-ը թողնում ենք, մնացածը (http, // …) դարձնում ենք
+    // url()-ները՝ zip-ից (blob:), #id-ը և ներկառուցված data:image/font-ը թողնում ենք, մնացածը (http, // …) դարձնում ենք
     // անվավեր, որ scopeCss()-ը ջնջի այդ հատկությունը կամ @font-face-ը
     const toks = [...new Set([...text.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)].map((m) => m[0]))];
     for (const t of toks) {
       const u = t.replace(/^url\(\s*['"]?|['"]?\s*\)$/g, "").replace(/[\u0000-\u0020\u007f-\u009f]+/g, "");
       if (u.startsWith("#") || /^data:(image|font|application\/(x-)?font)/i.test(u)) continue;
       let d = "";
-      if (!/^[a-z][a-z0-9+.-]*:/i.test(u) && !u.startsWith("//")) d = await dataUrl(resolve(path, u));
+      if (!/^[a-z][a-z0-9+.-]*:/i.test(u) && !u.startsWith("//")) d = await blobUrl(resolve(path, u));
       text = text.split(t).join(d ? `url("${d}")` : "url(about:invalid)");
     }
     return scopeCss(text);
@@ -184,7 +200,7 @@ export async function epubReader(f, name, ctx) {
     for (const s of d.querySelectorAll("style")) css += await cssFrom(path, s.textContent);
     const body = d.querySelector("body") || d.documentElement;
     // allow-list մաքրում, id-ների «bk-» նախածանց, հղումներ, նկարներ, style="" (տես epub-sanitize.js)
-    await sanitizeBody(body, path, { blobUrl, dataUrl, resolve, resolveHref });
+    await sanitizeBody(body, path, { blobUrl, resolve, resolveHref });
     const wrap = document.createElement("div");
     wrap.className = "bk " + (body.getAttribute("class") || "");
     for (const n of [...body.childNodes]) wrap.appendChild(document.importNode(n, true));
@@ -201,7 +217,7 @@ export async function epubReader(f, name, ctx) {
     flow: true,
     toc,
     dispose: () => {
-      Object.values(blobs).forEach((u) => URL.revokeObjectURL(u));
+      urls.forEach((u) => URL.revokeObjectURL(u));
       chapters.clear();
     },
     show: async (i, frag, my) => {

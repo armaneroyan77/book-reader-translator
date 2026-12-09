@@ -1,4 +1,5 @@
 import { $, esc } from "./utils.js";
+import { tx, req } from "./idb.js";
 
 // openFile-ը գալիս է files.js-ից initLibrary()-ով (առանց շրջանաձև import-ի)
 let ctx = { openFile: () => {} };
@@ -6,49 +7,12 @@ export function initLibrary(c) {
   ctx = c;
 }
 
-/* ---------- library: opened books in IndexedDB («Վերջին գրքերը») ---------- */
+/* ---------- library: opened books in IndexedDB («Վերջին գրքերը») ----------
+   Ցուցակը և դիրքը՝ «meta» պահոցից (փոքր գրառումներ), ֆայլը՝ «files»-ից միայն բացելիս (տես idb.js) */
 const LIB_MAX = 30;
-let dbP = null;
-function db() {
-  if (!window.indexedDB) return Promise.reject(new Error("no idb"));
-  return (dbP ||= new Promise((ok, bad) => {
-    const q = indexedDB.open("bt-lib", 1);
-    q.onupgradeneeded = () => q.result.createObjectStore("books", { keyPath: "key" });
-    q.onsuccess = () => {
-      // այլ ներդիր կամ ջնջում է պահանջում բազան. փակում ենք, հաջորդ անգամ նորից կբացենք
-      q.result.onversionchange = () => {
-        q.result.close();
-        dbP = null;
-      };
-      ok(q.result);
-    };
-    q.onerror = () => bad(q.error);
-    q.onblocked = () => bad(new Error("idb blocked"));
-    // որոշ բրաուզերներում (գաղտնի ռեժիմ, file://) IndexedDB-ն կարող է չպատասխանել.
-    // գիրքը բացելը դրա պատճառով չպետք է կախվի
-    setTimeout(() => bad(new Error("idb timeout")), 3000);
-  }).catch((e) => {
-    dbP = null;
-    throw e;
-  }));
-}
-async function tx(mode, fn) {
-  const d = await db();
-  return new Promise((ok, bad) => {
-    const t = d.transaction("books", mode);
-    const st = t.objectStore("books");
-    let out;
-    Promise.resolve(fn(st)).then((v) => (out = v));
-    t.oncomplete = () => ok(out);
-    t.onerror = () => bad(t.error);
-    t.onabort = () => bad(t.error);
-    setTimeout(() => bad(new Error("idb tx timeout")), 5000);
-  });
-}
-const req = (q) => new Promise((ok, bad) => ((q.onsuccess = () => ok(q.result)), (q.onerror = () => bad(q.error))));
 export async function libList() {
   try {
-    const all = await tx("readonly", (st) => req(st.getAll()));
+    const all = await tx("meta", "readonly", (st) => req(st.getAll()));
     return (all || []).sort((a, b) => b.opened - a.opened);
   } catch (e) {
     return [];
@@ -57,33 +21,41 @@ export async function libList() {
 // պահում ենք ֆայլը (Blob) գրադարանում. վերադարձնում է true, եթե հաջողվեց
 export async function libSave(f, key, r, old) {
   try {
-    await tx("readwrite", async (st) => {
-      const prev = old || (await req(st.get(key)));
-      st.put({
+    await tx(["meta", "files"], "readwrite", async (meta, files) => {
+      const prev = old || (await req(meta.get(key)));
+      meta.put({
         key,
         name: f.name,
         size: f.size,
         lastModified: f.lastModified || 0,
         type: f.type,
-        blob: f,
         title: r.title,
         n: r.n,
         unit: r.unit,
         pos: (prev && prev.pos) || null,
         opened: Date.now(),
       });
+      // նույն ֆայլը գրադարանից բացելիս blob-ը նորից չենք գրում
+      if (!old) files.put({ key, blob: f });
     });
     const all = await libList();
-    if (all.length > LIB_MAX) await tx("readwrite", (st) => all.slice(LIB_MAX).forEach((b) => st.delete(b.key)));
+    if (all.length > LIB_MAX) await libDel(all.slice(LIB_MAX).map((b) => b.key));
     return true;
   } catch (e) {
     console.warn("library", e); // օր.՝ գաղտնի ռեժիմ կամ տեղը լցված է
     return false;
   }
 }
+const libDel = (keys) =>
+  tx(["meta", "files"], "readwrite", (meta, files) =>
+    keys.forEach((k) => {
+      meta.delete(k);
+      files.delete(k);
+    }),
+  );
 export async function libUpdate(key, patch) {
   try {
-    await tx("readwrite", async (st) => {
+    await tx("meta", "readwrite", async (st) => {
       const b = await req(st.get(key));
       if (b) st.put(Object.assign(b, patch));
     });
@@ -105,17 +77,21 @@ $("libList").onclick = async (e) => {
   const del = e.target.closest("[data-del]");
   if (del) {
     try {
-      await tx("readwrite", (st) => st.delete(del.dataset.del));
+      await libDel([del.dataset.del]);
     } catch (err) {}
     return renderLib();
   }
   const b = e.target.closest("[data-k]");
   if (!b) return;
-  const rec = (await libList()).find((x) => x.key === b.dataset.k);
-  if (!rec) return renderLib();
+  let rec, file;
+  try {
+    rec = await tx("meta", "readonly", (st) => req(st.get(b.dataset.k)));
+    file = rec && (await tx("files", "readonly", (st) => req(st.get(rec.key))));
+  } catch (err) {}
+  if (!rec || !file) return renderLib();
   const f =
-    rec.blob instanceof File
-      ? rec.blob
-      : new File([rec.blob], rec.name, { type: rec.type, lastModified: rec.lastModified });
+    file.blob instanceof File
+      ? file.blob
+      : new File([file.blob], rec.name, { type: rec.type, lastModified: rec.lastModified });
   ctx.openFile(f, rec);
 };

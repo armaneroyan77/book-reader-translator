@@ -1,10 +1,8 @@
 import { $, esc, bookEl, status, bar } from "./utils.js";
 import { state } from "./state.js";
-import { open, goTo } from "./reader.js";
+import { open, goTo, savePos } from "./reader.js";
 import { libSave } from "./library.js";
-import { readTxt, txtReader } from "./formats/txt.js";
-import { epubReader } from "./formats/epub.js";
-import { pdfReader } from "./formats/pdf.js";
+// ձևաչափերի մոդուլները բեռնվում են միայն այդ տեսակի ֆայլը բացելիս (import()), ոչ թե ծրագրի մեկնարկին
 
 // գրքի ձևաչափերը reader.js-ը չեն ներմուծում. ստանում են անհրաժեշտը այս ctx-ով
 const ctx = { goTo, status };
@@ -19,13 +17,21 @@ export async function openFile(f, fromLib) {
   bar(0.15);
   try {
     let r;
-    if (/\.epub$/i.test(f.name)) r = await epubReader(f, name, ctx);
-    else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") r = await pdfReader(f, name, ctx);
-    else r = txtReader(name, f.name, await readTxt(f));
-    r.inLib = await libSave(f, key, r, fromLib);
+    if (/\.epub$/i.test(f.name)) r = await (await import("./formats/epub.js")).epubReader(f, name, ctx);
+    else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf")
+      r = await (await import("./formats/pdf.js")).pdfReader(f, name, ctx);
+    else {
+      const { readTxt, txtReader } = await import("./formats/txt.js");
+      r = txtReader(name, f.name, await readTxt(f));
+    }
     if (fromLib && fromLib.pos) r.libPos = fromLib.pos;
+    // գիրքը ցույց ենք տալիս անմիջապես, իսկ գրադարանում պահում ենք հետո (մեծ ֆայլը IndexedDB-ում գրելը դանդաղ է)
     await open(r, key);
     status(state.R.n + " " + (state.R.unit === "Էջ" ? "էջ" : "գլուխ"));
+    libSave(f, key, r, fromLib).then((ok) => {
+      r.inLib = ok;
+      if (ok && state.R === r) savePos(true); // դիրքը, որ փոխվել է պահելու ընթացքում
+    });
   } catch (err) {
     console.error(err);
     status("");

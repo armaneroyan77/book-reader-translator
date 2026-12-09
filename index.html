@@ -4,23 +4,45 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
     <!-- Content-Security-Policy. GitHub Pages-ը header-ներ չի թույլատրում, դրա համար <meta> է։
-         Բոլոր script-երը մերն են (vendor/), արտաքինից միայն Google Fonts և Google Translate։ -->
+         Բոլոր script-երը և տառատեսակները մերն են (vendor/, fonts/), արտաքինից միայն Google Translate։ -->
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' data: blob: https://fonts.gstatic.com; img-src 'self' data: blob:; connect-src 'self' https://translate.googleapis.com; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data: blob:; img-src 'self' data: blob:; connect-src 'self' https://translate.googleapis.com; worker-src 'self' blob:; object-src 'none'; frame-src 'none'; base-uri 'none'; form-action 'none'"
     />
     <meta name="theme-color" content="#efe8dc" />
+    <!-- նույնը, ինչ sw.js-ի CACHE_VERSION-ը. թարմացնելիս փոխիր երկուսն էլ -->
+    <meta name="app-version" content="v1" />
+    <link rel="manifest" href="manifest.json" />
+    <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
     <title>Գիրք-թարգմանիչ</title>
     <meta
       name="claude:search"
       content="An e-book reader that opens PDF, EPUB and TXT books in their original layout, with pictures, code blocks, tables, contents and links kept. Click any word, or select a phrase, and a card shows its translation into Armenian, Russian or another language. Keeps a list of saved words and remembers the page. Like a click-to-translate e-reader or vocabulary reader."
     />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Noto+Sans+Armenian:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600&display=swap"
-      rel="stylesheet"
-    />
+    <!-- տառատեսակները՝ fonts/-ից (font-display: swap). գրքի հիմնական տառատեսակը՝ նախապես -->
+    <link rel="preload" href="fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin />
+    <link rel="stylesheet" href="css/fonts.css" />
     <link rel="stylesheet" href="css/style.css" />
+    <!-- մեկնարկին պետք եկող մոդուլները՝ զուգահեռ (առանց import-ների շղթայի սպասելու).
+         ձևաչափերը (formats/), pdf.js-ը և JSZip-ը բեռնվում են միայն ֆայլ բացելիս -->
+    <link rel="modulepreload" href="js/main.js" />
+    <link rel="modulepreload" href="js/utils.js" />
+    <link rel="modulepreload" href="js/state.js" />
+    <link rel="modulepreload" href="js/reader.js" />
+    <link rel="modulepreload" href="js/fullscreen.js" />
+    <link rel="modulepreload" href="js/settings.js" />
+    <link rel="modulepreload" href="js/menu.js" />
+    <link rel="modulepreload" href="js/dialogs.js" />
+    <link rel="modulepreload" href="js/files.js" />
+    <link rel="modulepreload" href="js/library.js" />
+    <link rel="modulepreload" href="js/idb.js" />
+    <link rel="modulepreload" href="js/word-pick.js" />
+    <link rel="modulepreload" href="js/popup.js" />
+    <link rel="modulepreload" href="js/trcache.js" />
+    <link rel="modulepreload" href="js/translate.js" />
+    <link rel="modulepreload" href="js/vocab.js" />
+    <link rel="modulepreload" href="js/sample.js" />
   </head>
   <body>
     <div id="bar"></div>
@@ -192,11 +214,6 @@
       </div>
     </div>
 
-    <!-- JSZip 3.10.1՝ vendor/-ից (նույն ֆայլը, ինչ cdnjs-ում. integrity-ն համընկնում է) -->
-    <script
-      src="vendor/jszip/jszip.min.js"
-      integrity="sha512-XMVd28F1oH/O71fzwBnV7HucLxVwtxf26XV8P4wPk26EDxuGZ91N8bsOttmnomcCD3CS5ZMRL50H0GgOHvegtg=="
-    ></script>
     <script type="module" src="js/main.js"></script>
   </body>
 </html>
