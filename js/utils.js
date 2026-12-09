@@ -4,6 +4,7 @@
 const appEls = {};
 document.querySelectorAll("[id]").forEach((el) => (appEls[el.id] = el));
 export const $ = (id) => appEls[id] || null;
+export const appIds = Object.keys(appEls); // գրքի CSS-ը չպետք է կարողանա թիրախավորել սրանք
 export const esc = (s) =>
   String(s).replace(
     /[&<>"']/g,

@@ -5,12 +5,14 @@ import { state } from "../state.js";
 /* ---------- PDF: the real page picture + invisible text layer for clicking ---------- */
 async function pdfLib() {
   if (window.__pdf) return window.__pdf;
-  const B = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/";
+  // pdf.js 6.2.108 (legacy build)՝ մեր vendor/ պանակից, ոչ թե CDN-ից (երրորդ կողմի script չենք աշխատեցնում).
+  // բացարձակ URL է պետք, որովհետև Blob worker-ի ներսում հարաբերական հասցեն չի աշխատի
+  const B = new URL("../../vendor/pdfjs/", import.meta.url).href;
   const lib = await import(B + "pdf.min.mjs");
   const W = B + "pdf.worker.min.mjs";
   /* PDF-ը վերլուծվում է առանձին worker-ում, որ մեծ PDF-ի ժամանակ էջը չսառչի։
-     CDN-ից worker ուղղակի չի կարելի ստեղծել (այլ origin), դրա համար Blob URL ենք
-     ստեղծում, որը ներմուծում է CDN-ի ֆայլը։ */
+     Worker-ը Blob URL-ով ենք ստեղծում, որը ներմուծում է vendor-ի ֆայլը և հայտնում, որ պատրաստ է
+     (CSP-ում՝ worker-src 'self' blob:)։ */
   try {
     const url = URL.createObjectURL(
       new Blob([`import "${W}"; postMessage({ btReady: 1 });`], { type: "text/javascript" }),
@@ -73,7 +75,11 @@ export async function pdfReader(f, name, ctx) {
       (a || []).map((o) => ({
         t: o.title,
         kids: walk(o.items),
-        go: () => (o.url ? window.open(o.url, "_blank") : goDest(o.dest)),
+        // միայն http/https հղումներ, և առանց window.opener-ի ու referrer-ի
+        go: () =>
+          o.url
+            ? /^https?:\/\//i.test(String(o.url).trim()) && window.open(o.url, "_blank", "noopener,noreferrer")
+            : goDest(o.dest),
       }));
     toc = walk(ol);
   } catch (e) {}
@@ -161,7 +167,7 @@ export async function pdfReader(f, name, ctx) {
           if (a.url && /^https?:/i.test(a.url)) {
             l.href = a.url;
             l.target = "_blank";
-            l.rel = "noopener";
+            l.rel = "noopener noreferrer";
           } else if (a.dest) {
             l.href = "#";
             l.dataset.dest = JSON.stringify(a.dest);

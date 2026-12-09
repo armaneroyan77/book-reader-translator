@@ -17,6 +17,8 @@
 - **Ամբողջ էկրան** (`F`). էջերի ցուցակ կողքին, էջի փոխում ոլորելով, մեծացում touchpad-ով / `Ctrl` + անիվ։
 - TXT-ը բացվում է UTF-8, UTF-16 (BOM-ով) և Windows-1251 կոդավորումներով։
 
+> **Գաղտնիություն.** սեղմված բառերը և նշված տեքստը թարգմանության համար ուղարկվում են Google Translate։
+
 ## Ինչպես գործարկել VS Code-ում
 
 1. Բացիր `book-reader` պանակը VS Code-ում (`File → Open Folder`)։
@@ -33,7 +35,7 @@ python -m http.server 8000
 
 > `index.html`-ը ուղղակի կրկնակի սեղմելով (file://) բացելը չի աշխատի. ES մոդուլները (`<script type="module">`)
 > բրաուզերը բեռնում է միայն սերվերից (Live Server կամ `python -m http.server`)։
-> Ինտերնետ պետք է. JSZip-ը և pdf.js-ը բեռնվում են CDN-ից։
+> JSZip-ը և pdf.js-ը `vendor/` պանակում են, ինտերնետ պետք է միայն թարգմանության և Google Fonts տառատեսակների համար։
 
 ## Ֆայլերի կառուցվածքը
 
@@ -60,9 +62,11 @@ book-reader/
 │   └── formats/
 │       ├── txt.js        readTxt(), txtReader()
 │       ├── epub.js       epubReader() — zip, OPF/spine, nav/ncx, նկարներ, մաքրում, id-ների «bk-» նախածանց
+│       ├── epub-sanitize.js sanitizeBody() — գլխի HTML/SVG/MathML-ի allow-list մաքրում
 │       ├── epub-css.js   scopeCss() — գրքի CSS-ը սահմանափակում է .bk բլոկով
 │       └── pdf.js        pdfReader() — pdf.js (առանձին worker-ում), տեքստային շերտ, հղումներ
-├── test-books/           փորձնական book.epub և book.pdf
+├── vendor/               JSZip և pdf.js (տե՛ս «Գրադարաններ»)
+├── test-books/           փորձնական book.epub, book.pdf և evil.epub (անվտանգության թեստ)
 └── .vscode/              VS Code-ի առաջարկվող ընդլայնումներ
 ```
 
@@ -81,6 +85,27 @@ book-reader/
 - Եթե էջը բացված է որպես Claude artifact, և Google-ը չի պատասխանում, օգտագործվում է `claudeTr()`-ը։
 - Պաշտոնական տարբերակի համար (Google Cloud Translation, DeepL) API բանալին պահիր քո սերվերում, ոչ թե `js/` ֆայլերում։
 
+## Անվտանգություն
+
+Ծրագիրը սերվեր չունի. հիմնական վտանգը վնասակար EPUB/PDF/TXT ֆայլն է, որը օգտատերը բացում է։
+
+- **Content-Security-Policy** (`<meta>`՝ `index.html`-ում, որովհետև GitHub Pages-ը header-ներ չի թույլատրում).
+  script-ներ միայն մեր origin-ից (`'self'`), inline script և event handler չեն աշխատում, ցանցային հարցումներ՝
+  միայն `translate.googleapis.com`, նկարներ/տառատեսակներ՝ `data:`/`blob:` (և Google Fonts), `base-uri 'none'`,
+  `object-src`/`frame-src 'none'`։
+- **Երրորդ կողմի script չկա.** JSZip-ը և pdf.js-ը `vendor/`-ում են (JSZip-ը՝ SRI `integrity`-ով)։
+- **EPUB-ի մաքրում allow-list-ով** (`epub-sanitize.js`). թողնվում են միայն բովանդակության տարրերը (տեքստ, վերնագրեր,
+  ցուցակներ, աղյուսակներ, նկարներ, figure, հղումներ, կոդ, ruby, պարզ SVG և MathML) և անվտանգ ատրիբուտները։
+  Հղումներ՝ միայն գրքի ներքին ճանապարհներ կամ `<a>`-ի համար http/https։ `style=""`-ից ջնջվում են
+  `position:fixed/sticky`-ն և արտաքին `url()`-ները։ Գրքի էջը (`contain: paint`) չի կարող ծածկել ծրագրի ինտերֆեյսը։
+- **Գրքի CSS** (`epub-css.js`). ջնջվում են selector-ները, որոնք կարող են նշել էջից դուրս տարրեր (`body ~ #pop`,
+  `:has(#…)` ծրագրի id-ներով), արտաքին `url()`-ները և `@font-face`-ը արտաքին հասցեով, գրքի տառատեսակների
+  անունները ստանում են `bk-` նախածանց։
+- **PDF** բովանդակության հղումները բացվում են միայն http/https-ի դեպքում՝ `noopener,noreferrer`-ով։
+- **Zip-ռումբեր.** EPUB-ը չի բացվում, եթե մեկ ֆայլը 50 ՄԲ-ից մեծ է կամ բոլորը միասին՝ 300 ՄԲ-ից։
+- `test-books/evil.epub`-ը պարունակում է այս բոլոր հարձակումները. բացիր այն և համոզվիր, որ ոչինչ չի աշխատում,
+  արտաքինից ոչինչ չի բեռնվում, և ինտերֆեյսը չի փոխվում։
+
 ## Գաղափարներ բարելավման համար
 
 - Որոնում գրքում
@@ -90,5 +115,11 @@ book-reader/
 
 ## Գրադարաններ
 
-- [JSZip 3.10.1](https://stuk.github.io/jszip/) — EPUB (zip) բացելու համար
-- [pdf.js 6.2.108](https://mozilla.github.io/pdf.js/) — PDF-ի համար (legacy build, բեռնվում է միայն PDF բացելիս)
+Գրադարանները պահված են `vendor/`-ում (նույն տարբերակները, որ առաջ բեռնվում էին CDN-ից).
+
+- [JSZip 3.10.1](https://stuk.github.io/jszip/) — EPUB (zip) բացելու համար. `vendor/jszip/jszip.min.js`
+  (cdnjs-ի ֆայլը, SHA-512-ը համընկնում է `index.html`-ի `integrity`-ի հետ)
+- [pdf.js 6.2.108](https://mozilla.github.io/pdf.js/) — PDF-ի համար (`pdfjs-dist` legacy build, բեռնվում է միայն PDF բացելիս).
+  `vendor/pdfjs/pdf.min.mjs` և `vendor/pdfjs/pdf.worker.min.mjs`
+
+Թարմացնելիս փոխարինիր ֆայլերը նույն անուններով և JSZip-ի համար թարմացրու `integrity`-ն։
