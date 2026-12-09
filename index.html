@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="hy">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Գիրք-թարգմանիչ</title>
+    <meta
+      name="claude:search"
+      content="An e-book reader that opens PDF, EPUB and TXT books in their original layout, with pictures, code blocks, tables, contents and links kept. Click any word, or select a phrase, and a card shows its translation into Armenian, Russian or another language. Keeps a list of saved words and remembers the page. Like a click-to-translate e-reader or vocabulary reader."
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Noto+Sans+Armenian:wght@400;500;600;700&family=Noto+Sans:wght@400;500;600&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="css/style.css" />
+  </head>
+  <body>
+    <div id="bar"></div>
+
+    <!-- պատկերակներ -->
+    <svg width="0" height="0" style="position: absolute" aria-hidden="true">
+      <symbol id="i-book" viewBox="0 0 24 24"><path d="M2 5.5C4.5 4 8 4 12 6c4-2 7.5-2 10-.5V19c-2.5-1.5-6-1.5-10 .5-4-2-7.5-2-10-.5z"/><path d="M12 6v13.5"/></symbol>
+      <symbol id="i-open" viewBox="0 0 24 24"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10v6M9 13l3-3 3 3"/></symbol>
+      <symbol id="i-paste" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="17" rx="2"/><path d="M9 4V3h6v1M9 10h6M9 14h6M9 18h3"/></symbol>
+      <symbol id="i-toc" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13"/><circle cx="3.5" cy="6" r="1"/><circle cx="3.5" cy="12" r="1"/><circle cx="3.5" cy="18" r="1"/></symbol>
+      <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 2.6 3.8 5.6 3.8 9s-1.3 6.4-3.8 9c-2.5-2.6-3.8-5.6-3.8-9S9.5 5.6 12 3z"/></symbol>
+      <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+      <symbol id="i-mark" viewBox="0 0 24 24"><path d="M6 3h12v18l-6-4-6 4z"/></symbol>
+      <symbol id="i-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+      <symbol id="i-right" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 24 24"><path d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/></symbol>
+      <symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></symbol>
+      <symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"/></symbol>
+      <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+    </svg>
+
+    <header>
+      <div class="brand">
+        <span class="logo"><svg><use href="#i-book" /></svg></span>
+        <h1>Գիրք-թարգմանիչ</h1>
+      </div>
+      <div class="tools">
+        <label class="btn pri" for="file"><svg><use href="#i-open" /></svg><span class="lbl">Բացել գիրք</span></label>
+        <input
+          id="file"
+          type="file"
+          accept=".pdf,.epub,.txt,application/pdf,application/epub+zip,text/plain"
+          hidden
+        />
+        <button class="btn" id="pasteBtn" title="Տեղադրել տեքստ">
+          <svg><use href="#i-paste" /></svg><span class="lbl">Տեքստ</span>
+        </button>
+        <button class="btn" id="tocBtn" title="Բովանդակություն" disabled>
+          <svg><use href="#i-toc" /></svg><span class="lbl">Բովանդակություն</span>
+        </button>
+        <span class="sep"></span>
+        <label class="btn sel" title="Թարգմանության լեզու">
+          <svg><use href="#i-globe" /></svg>
+          <select id="lang" aria-label="Թարգմանության լեզու">
+            <option value="Armenian">Հայերեն</option>
+            <option value="Russian">Русский</option>
+            <option value="English">English</option>
+            <option value="French">Français</option>
+            <option value="German">Deutsch</option>
+            <option value="Spanish">Español</option>
+          </select>
+        </label>
+        <div class="grp">
+          <button class="btn" id="smaller" aria-label="Փոքրացնել" title="Փոքրացնել">
+            <span class="aa sm">A</span></button
+          ><button class="btn" id="bigger" aria-label="Մեծացնել" title="Մեծացնել"><span class="aa">A</span></button>
+        </div>
+        <button class="btn ico" id="nightBtn" aria-pressed="false" title="Գիշերային ռեժիմ" aria-label="Գիշերային ռեժիմ">
+          <svg><use href="#i-moon" /></svg>
+        </button>
+        <button class="btn" id="listBtn" title="Իմ բառերը">
+          <svg><use href="#i-mark" /></svg><span class="lbl">Իմ բառերը</span><span class="badge" id="cnt">0</span>
+        </button>
+      </div>
+      <div id="rp"><i></i></div>
+    </header>
+
+    <main>
+      <div id="load">
+        <div class="meta">
+          <b id="bTitle">Օրինակ գիրք</b>
+          <span id="bSrc">փորձնական տեքստ, որ տեսնես ինչպես է աշխատում</span>
+        </div>
+        <span id="status"></span>
+      </div>
+      <article class="book flow" id="book"></article>
+      <p class="hint">
+        Սեղմիր բառի վրա կամ նշիր մի քանի բառ՝ թարգմանելու համար · <kbd>←</kbd> <kbd>→</kbd> էջեր ·
+        գիրքը կարող ես քաշել ու գցել պատուհանի մեջ
+      </p>
+      <nav class="pager" aria-label="Էջեր">
+        <button class="btn ico" id="prev" aria-label="Նախորդ էջ"><svg><use href="#i-left" /></svg></button>
+        <span class="note"
+          ><span id="unit">Էջ</span> <input id="pgIn" type="number" min="1" aria-label="Էջի համար" />
+          <span class="of">/ <span id="pgTot">1</span></span></span
+        >
+        <button class="btn ico" id="next" aria-label="Հաջորդ էջ"><svg><use href="#i-right" /></svg></button>
+      </nav>
+    </main>
+    <div id="hl"></div>
+    <div id="drop"><div><svg><use href="#i-open" /></svg>Գցիր գիրքը այստեղ<small>PDF · EPUB · TXT</small></div></div>
+
+    <div id="pop" role="dialog" aria-label="Թարգմանություն">
+      <div class="phead">
+        <div id="pWord"></div>
+        <button class="ib" id="pSpeak" aria-label="Արտասանել" title="Արտասանել"><svg><use href="#i-sound" /></svg></button>
+        <button class="ib" id="popX" aria-label="Փակել"><svg><use href="#i-x" /></svg></button>
+      </div>
+      <div id="pTr"></div>
+      <div id="pInfo"></div>
+      <div class="prow">
+        <button class="btn pri" id="pSave"><svg><use href="#i-mark" /></svg><span>Պահել</span></button
+        ><a class="btn" id="pG" target="_blank" rel="noopener"><svg><use href="#i-ext" /></svg>Google Translate</a>
+      </div>
+    </div>
+
+    <div class="dlg" id="pasteDlg">
+      <div class="sheet">
+        <div class="shead"><h3>Տեղադրիր տեքստը</h3><button class="ib" data-close aria-label="Փակել"><svg><use href="#i-x" /></svg></button></div>
+        <textarea id="pasteTa" placeholder="Paste any text here…"></textarea>
+        <div class="end">
+          <button class="btn" data-close>Չեղարկել</button><button class="btn pri" id="pasteOk">Բացել</button>
+        </div>
+      </div>
+    </div>
+    <div class="dlg" id="tocDlg">
+      <div class="sheet">
+        <div class="shead"><h3>Բովանդակություն</h3><button class="ib" data-close aria-label="Փակել"><svg><use href="#i-x" /></svg></button></div>
+        <ul class="toc" id="toc"></ul>
+      </div>
+    </div>
+    <div class="dlg" id="listDlg">
+      <div class="sheet">
+        <div class="shead"><h3>Իմ բառերը</h3><button class="ib" data-close aria-label="Փակել"><svg><use href="#i-x" /></svg></button></div>
+        <ul class="wl" id="wl"></ul>
+        <div class="end">
+          <button class="btn" id="copyList"><svg><use href="#i-copy" /></svg><span>Պատճենել ցուցակը</span></button>
+        </div>
+      </div>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="js/app.js"></script>
+  </body>
+</html>
