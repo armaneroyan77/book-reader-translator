@@ -1,0 +1,177 @@
+import { bookEl } from "../utils.js";
+import { state } from "../state.js";
+
+// ctx = { goTo, status } — reader.js-ի ֆունկցիաները, որ շրջանաձև import չլինի
+/* ---------- PDF: the real page picture + invisible text layer for clicking ---------- */
+async function pdfLib() {
+  if (window.__pdf) return window.__pdf;
+  const B = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/";
+  const lib = await import(B + "pdf.min.mjs");
+  const W = B + "pdf.worker.min.mjs";
+  /* PDF-ը վերլուծվում է առանձին worker-ում, որ մեծ PDF-ի ժամանակ էջը չսառչի։
+     CDN-ից worker ուղղակի չի կարելի ստեղծել (այլ origin), դրա համար Blob URL ենք
+     ստեղծում, որը ներմուծում է CDN-ի ֆայլը։ */
+  try {
+    const url = URL.createObjectURL(
+      new Blob([`import "${W}"; postMessage({ btReady: 1 });`], { type: "text/javascript" }),
+    );
+    const w = new Worker(url, { type: "module" });
+    await new Promise((ok, bad) => {
+      const t = setTimeout(() => bad(new Error("worker timeout")), 20000);
+      w.addEventListener("error", (e) => (clearTimeout(t), e.preventDefault(), bad(e)), { once: true });
+      const onMsg = (e) => {
+        if (!e.data || !e.data.btReady) return;
+        clearTimeout(t);
+        w.removeEventListener("message", onMsg);
+        ok();
+      };
+      w.addEventListener("message", onMsg);
+    });
+    URL.revokeObjectURL(url);
+    lib.GlobalWorkerOptions.workerPort = w;
+  } catch (e) {
+    // պահեստային տարբերակ. աշխատում է հիմնական thread-ում (ավելի դանդաղ)
+    console.warn("pdf.js worker failed, using main thread", e);
+    globalThis.pdfjsWorker = await import(W);
+    lib.GlobalWorkerOptions.workerSrc = W;
+  }
+  return (window.__pdf = lib);
+}
+let pdfTask = null;
+export async function pdfReader(f, name, ctx) {
+  ctx.status("Բեռնում եմ PDF գրադարանը …");
+  let lib;
+  try {
+    lib = await pdfLib();
+  } catch (e) {
+    throw { msg: "PDF կարդալու գրադարանը չբեռնվեց։ Ստուգիր ինտերնետը և փորձիր նորից։" };
+  }
+  const doc = await lib.getDocument({ data: new Uint8Array(await f.arrayBuffer()), isEvalSupported: false })
+    .promise;
+  let title = name;
+  try {
+    const m = await doc.getMetadata();
+    const t = m && m.info && m.info.Title;
+    if (t && t.trim().length > 2) title = t.trim();
+  } catch (e) {}
+  const destIdx = async (dest) => {
+    if (typeof dest === "string") dest = await doc.getDestination(dest);
+    if (!dest) return -1;
+    const ref = dest[0];
+    return typeof ref === "object" ? await doc.getPageIndex(ref) : ref;
+  };
+  const goDest = async (dest) => {
+    try {
+      const k = await destIdx(dest);
+      if (k >= 0) ctx.goTo(k);
+    } catch (e) {}
+  };
+  let toc = [];
+  try {
+    const ol = await doc.getOutline();
+    const walk = (a) =>
+      (a || []).map((o) => ({
+        t: o.title,
+        kids: walk(o.items),
+        go: () => (o.url ? window.open(o.url, "_blank") : goDest(o.dest)),
+      }));
+    toc = walk(ol);
+  } catch (e) {}
+  let noText = 0;
+  return {
+    title,
+    src: f.name,
+    n: doc.numPages,
+    unit: "Էջ",
+    flow: false,
+    pdf: true,
+    toc,
+    dispose: () => doc.destroy(),
+    goDest,
+    thumb: async (i, w) => {
+      const page = await doc.getPage(i + 1);
+      const base = page.getViewport({ scale: 1 });
+      const vp = page.getViewport({ scale: (w / base.width) * 2 });
+      const cv = document.createElement("canvas");
+      cv.width = Math.floor(vp.width);
+      cv.height = Math.floor(vp.height);
+      await page.render({ canvasContext: cv.getContext("2d"), viewport: vp }).promise;
+      return cv;
+    },
+    show: async (i, frag, my) => {
+      if (pdfTask) {
+        try {
+          pdfTask.cancel();
+        } catch (e) {}
+      }
+      const page = await doc.getPage(i + 1);
+      if (my !== state.job) return;
+      const base = page.getViewport({ scale: 1 });
+      const avail = Math.max(280, bookEl.parentElement.clientWidth - 2);
+      const scale = (Math.min(avail, 860) / base.width) * state.zoom;
+      const vp = page.getViewport({ scale });
+      const pp = document.createElement("div");
+      pp.className = "pp";
+      pp.style.width = vp.width + "px";
+      pp.style.height = vp.height + "px";
+      const cv = document.createElement("canvas");
+      const dpr = Math.min(window.devicePixelRatio || 1, 2.5);
+      cv.width = Math.floor(vp.width * dpr);
+      cv.height = Math.floor(vp.height * dpr);
+      const tl = document.createElement("div");
+      tl.className = "textLayer";
+      pp.style.setProperty("--total-scale-factor", scale);
+      pp.style.setProperty("--scale-round-x", "1px");
+      pp.style.setProperty("--scale-round-y", "1px");
+      pp.append(cv, tl);
+      bookEl.innerHTML = "";
+      bookEl.style.maxWidth = Math.max(vp.width + 2, 300) + "px";
+      bookEl.appendChild(pp);
+      pdfTask = page.render({
+        canvasContext: cv.getContext("2d"),
+        viewport: vp,
+        transform: dpr !== 1 ? [dpr, 0, 0, dpr, 0, 0] : null,
+      });
+      try {
+        await pdfTask.promise;
+      } catch (e) {
+        if (e && e.name === "RenderingCancelledException") return;
+        throw e;
+      }
+      if (my !== state.job) return;
+      const tc = await page.getTextContent();
+      if (!tc.items.some((t) => t.str && t.str.trim())) {
+        ctx.status("Այս էջը նկար է, տեքստ չունի (սկանավորված)");
+        if (++noText > 3) ctx.status("Այս PDF-ը սկանավորված է․ բառերը սեղմելի չեն");
+      } else ctx.status("");
+      await new window.__pdf.TextLayer({ textContentSource: tc, container: tl, viewport: vp }).render();
+      try {
+        for (const a of await page.getAnnotations()) {
+          if (a.subtype !== "Link") continue;
+          const [x1, y1] = vp.convertToViewportPoint(a.rect[0], a.rect[1]),
+            [x2, y2] = vp.convertToViewportPoint(a.rect[2], a.rect[3]);
+          const l = document.createElement("a");
+          l.className = "lk";
+          Object.assign(l.style, {
+            left: Math.min(x1, x2) + "px",
+            top: Math.min(y1, y2) + "px",
+            width: Math.abs(x2 - x1) + "px",
+            height: Math.abs(y2 - y1) + "px",
+          });
+          if (a.url && /^https?:/i.test(a.url)) {
+            l.href = a.url;
+            l.target = "_blank";
+            l.rel = "noopener";
+          } else if (a.dest) {
+            l.href = "#";
+            l.dataset.dest = JSON.stringify(a.dest);
+          } else continue;
+          pp.appendChild(l);
+        }
+      } catch (e) {
+        console.warn("links", e);
+      }
+      page.cleanup();
+    },
+  };
+}

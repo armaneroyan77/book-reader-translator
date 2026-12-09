@@ -31,38 +31,44 @@ python -m http.server 8000
 # հետո բրաուզերում բացիր http://localhost:8000
 ```
 
-> `index.html`-ը ուղղակի կրկնակի սեղմելով (file://) բացելը խորհուրդ չի տրվում. PDF գրադարանը կարող է չբեռնվել։
+> `index.html`-ը ուղղակի կրկնակի սեղմելով (file://) բացելը չի աշխատի. ES մոդուլները (`<script type="module">`)
+> բրաուզերը բեռնում է միայն սերվերից (Live Server կամ `python -m http.server`)։
 > Ինտերնետ պետք է. JSZip-ը և pdf.js-ը բեռնվում են CDN-ից։
 
 ## Ֆայլերի կառուցվածքը
 
 ```
 book-reader/
-├── index.html        էջի կառուցվածքը (կոճակներ, պատուհաններ)
-├── css/style.css     ամբողջ ձևավորումը
-├── js/app.js         ամբողջ տրամաբանությունը
-├── test-books/       փորձնական book.epub և book.pdf
-└── .vscode/          VS Code-ի առաջարկվող ընդլայնումներ
+├── index.html            էջի կառուցվածքը (կոճակներ, պատուհաններ)
+├── css/style.css         ամբողջ ձևավորումը
+├── js/                   տրամաբանությունը՝ ES մոդուլներով (առանց build-ի)
+│   ├── main.js           մուտքի կետ. միացնում է մոդուլները, բացում է օրինակ գիրքը
+│   ├── utils.js          $, esc, store, bookEl, status, bar, norm, clean, hash, openDlg
+│   ├── state.js          ընդհանուր վիճակ՝ state.R, state.cur, state.full, … և FMIN/FMAX/ZMIN/ZMAX
+│   ├── reader.js         open(), goTo(), savePos(), էջերի կոճակներ, ստեղնաշար, resize
+│   ├── fullscreen.js     ամբողջ էկրան, կողային էջերի ցուցակ, thumbnails, էջի փոխում ոլորելով
+│   ├── settings.js       տառի չափ, PDF zoom (A−/A+ և pinch), գիշերային ռեժիմ
+│   ├── files.js          ֆայլի ընտրություն, drag-and-drop, openFile(), alertBox()
+│   ├── library.js        «Վերջին գրքերը»՝ IndexedDB
+│   ├── dialogs.js        տեքստի տեղադրում, բովանդակություն
+│   ├── menu.js           հեռախոսի «⋯» մենյու
+│   ├── word-pick.js      wordAt(), ctxOf(), սեղմում գրքի վրա, երկար սեղմում, selectionchange
+│   ├── popup.js          թարգմանության պատուհան՝ show(), hide(), place(), fill(), թարգմանությունների քեշ
+│   ├── translate.js      google(), claudeTr(), gCode, posHy
+│   ├── vocab.js          «Իմ բառերը», CSV արտահանում
+│   ├── sample.js         օրինակ գրքի HTML-ը
+│   └── formats/
+│       ├── txt.js        readTxt(), txtReader()
+│       ├── epub.js       epubReader() — zip, OPF/spine, nav/ncx, նկարներ, մաքրում, id-ների «bk-» նախածանց
+│       ├── epub-css.js   scopeCss() — գրքի CSS-ը սահմանափակում է .bk բլոկով
+│       └── pdf.js        pdfReader() — pdf.js (առանձին worker-ում), տեքստային շերտ, հղումներ
+├── test-books/           փորձնական book.epub և book.pdf
+└── .vscode/              VS Code-ի առաջարկվող ընդլայնումներ
 ```
 
-## `js/app.js`-ի բաժինները
-
-| Բաժին | Ինչ է անում |
-|---|---|
-| `reader core` | `open()`, `goTo()`, `savePos()` — գրքի բացում, էջից էջ անցում, դիրքի հիշում (էջ + ոլորում) |
-| `size / night` | A−/A+ (տառի չափ կամ PDF zoom), գիշերային ռեժիմ |
-| `dialogs` | Տեքստի տեղադրում, բովանդակություն |
-| `open files` | Ֆայլի ընտրություն և drag-and-drop, `fileKey()` |
-| `library` | «Վերջին գրքերը»՝ IndexedDB (`libSave()`, `renderLib()`) |
-| `TXT` | `txtReader()` — տեքստը բաժանում է էջերի, պահում տողադարձերը |
-| `EPUB` | `epubReader()` — բացում է zip-ը, կարդում OPF/spine, բովանդակությունը (nav/ncx), նկարները, CSS-ը, հղումները |
-| `chapter()` | EPUB գլխի մաքրում (script, `javascript:`, `<base>`, SVG անիմացիաներ, `srcset` …) և id-ների `bk-` նախածանց, որ չբախվեն ծրագրի id-ների հետ |
-| `scopeCss()` | Գրքի CSS-ը սահմանափակում է `.bk` բլոկով, որ ծրագրի ինտերֆեյսը չփչանա |
-| `PDF` | `pdfReader()` — pdf.js-ով (առանձին worker-ում) նկարում է էջը canvas-ի վրա, վրան դնում տեքստային շերտ, հղումներ ու բովանդակություն |
-| `clicking a word` | `wordAt()` — կուրսորի դիրքից գտնում է բառը (`caretPositionFromPoint`), նաև հարևան `<span>`-երի միջև |
-| `translation slip` | `show()` — թարգմանության պատուհանը |
-| `saved words` | «Իմ բառերը» ցուցակը (`localStorage`), CSV արտահանում |
-| `sample book` | Օրինակ գիրքը, որ բացվում է սկզբում |
+Մոդուլները իրար շրջանաձև չեն ներմուծում։ Երբ ցածր մակարդակի մոդուլին պետք է բարձր մակարդակի
+ֆունկցիա, այն ստանում է ctx-ով. `epubReader(file, name, { goTo, status })`, `initFullscreen({ goTo })`,
+`initLibrary({ openFile })`, `initWordPick({ show, hide })` (կանչվում են `main.js`-ում)։
 
 ## Թարգմանության մասին
 
@@ -73,7 +79,7 @@ book-reader/
 - Սա Google-ի պաշտոնական API-ն չէ. եթե շատ հարցումներ ուղարկես, Google-ը կարող է ժամանակավորապես արգելափակել (429)։
   Այդ դեպքում ծրագիրը կասի «Չհաջողվեց թարգմանել», իսկ «Google Translate» կոճակը միշտ աշխատում է։
 - Եթե էջը բացված է որպես Claude artifact, և Google-ը չի պատասխանում, օգտագործվում է `claudeTr()`-ը։
-- Պաշտոնական տարբերակի համար (Google Cloud Translation, DeepL) API բանալին պահիր քո սերվերում, ոչ թե `app.js`-ում։
+- Պաշտոնական տարբերակի համար (Google Cloud Translation, DeepL) API բանալին պահիր քո սերվերում, ոչ թե `js/` ֆայլերում։
 
 ## Գաղափարներ բարելավման համար
 
