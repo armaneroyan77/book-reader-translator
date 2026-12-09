@@ -41,7 +41,7 @@
     const s = store.get("bt-pos:" + r.title, 0);
     await goTo(s < r.n ? s : 0);
   }
-  async function goTo(i, frag) {
+  async function goTo(i, frag, atEnd) {
     if (!R || i < 0 || i >= R.n) return;
     cur = i;
     hide();
@@ -60,20 +60,147 @@
       if (my === job)
         bookEl.innerHTML = '<div class="bk" style="padding:40px">Այս էջը չհաջողվեց ցուցադրել։</div>';
     }
-    if (!frag) scrollTo({ top: 0 });
+    if (my !== job || frag) return;
+    if (atEnd) {
+      const end = () => scrollTo({ top: document.documentElement.scrollHeight });
+      end();
+      requestAnimationFrame(end);
+    } else scrollTo({ top: 0 });
   }
   $("prev").onclick = () => goTo(cur - 1);
   $("next").onclick = () => goTo(cur + 1);
   $("pgIn").onchange = () => goTo(Math.max(1, Math.min(R.n, +$("pgIn").value || 1)) - 1);
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
+      if (full && !document.querySelector(".dlg.show") && !pop.classList.contains("show")) setFull(false);
       hide();
       document.querySelectorAll(".dlg.show").forEach((d) => d.classList.remove("show"));
     }
     if (e.target.closest("textarea,input,select")) return;
     if (e.key === "ArrowRight") goTo(cur + 1);
     if (e.key === "ArrowLeft") goTo(cur - 1);
+    // Space / PageDown էջի վերջում → հաջորդ էջ, PageUp սկզբում → նախորդ
+    if ((e.key === "f" || e.key === "F") && !e.ctrlKey && !e.metaKey && !e.altKey) setFull(!full);
+    if ((e.key === " " || e.key === "PageDown") && !e.shiftKey && atBottom() && canTurn(1)) {
+      e.preventDefault();
+      turn(1);
+    }
+    if ((e.key === "PageUp" || (e.key === " " && e.shiftKey)) && atTop() && canTurn(-1)) {
+      e.preventDefault();
+      turn(-1);
+    }
   });
+
+  /* ---------- full screen (reading mode) ----------
+     Ամբողջ էկրանով ռեժիմ. միայն այստեղ է աշխատում էջի փոխումը ոլորելով։ */
+  let full = false;
+  function setFull(v) {
+    if (v === full) return;
+    full = v;
+    hide();
+    document.body.classList.toggle("full", v);
+    $("fullBtn").classList.toggle("on", v);
+    $("fullBtn").setAttribute("aria-pressed", v);
+    const d = document;
+    try {
+      if (v && !d.fullscreenElement && d.documentElement.requestFullscreen)
+        d.documentElement.requestFullscreen().catch(() => {});
+      if (!v && d.fullscreenElement) d.exitFullscreen().catch(() => {});
+    } catch (e) {}
+    if (typeof resetPull === "function") resetPull();
+  }
+  $("fullBtn").onclick = () => setFull(!full);
+  $("exitFull").onclick = () => setFull(false);
+  // եթե բրաուզերի full screen-ից դուրս են գալիս Esc-ով, դուրս ենք գալիս նաև ռեժիմից
+  document.addEventListener("fullscreenchange", () => {
+    if (!document.fullscreenElement && full) setFull(false);
+  });
+
+  /* ---------- page turning by scrolling ----------
+     Էջի վերջում շարունակում ես ոլորել ներքև → հաջորդ էջ.
+     Էջի սկզբում ոլորում ես վերև → նախորդ էջ (բացվում է նրա վերջից)։ */
+  const PULL = 260; // որքան պետք է «ավել» ոլորել (px)
+  const turnEl = document.createElement("div");
+  turnEl.id = "turn";
+  turnEl.innerHTML = '<svg><use href="#i-right" /></svg><span></span><i></i>';
+  document.body.append(turnEl);
+  let pull = 0,
+    pullTimer = 0,
+    coolUntil = 0;
+  const atBottom = () => scrollY + innerHeight >= document.documentElement.scrollHeight - 4;
+  const atTop = () => scrollY <= 4;
+  const busy = () =>
+    !R ||
+    !full || document.querySelector(".dlg.show") || document.getElementById("drop").classList.contains("show");
+  const canTurn = (d) => !busy() && cur + d >= 0 && cur + d < R.n && Date.now() > coolUntil;
+  function showPull() {
+    const d = Math.sign(pull),
+      k = Math.min(1, Math.abs(pull) / PULL);
+    if (!d || !k) {
+      turnEl.className = "";
+      return;
+    }
+    turnEl.className = "show " + (d > 0 ? "down" : "up") + (k >= 1 ? " ready" : "");
+    turnEl.querySelector("span").textContent =
+      (d > 0 ? "Հաջորդ " : "Նախորդ ") + R.unit.toLowerCase() + " · " + (cur + d + 1) + " / " + R.n;
+    turnEl.querySelector("i").style.width = k * 100 + "%";
+  }
+  function resetPull() {
+    pull = 0;
+    showPull();
+  }
+  function turn(d) {
+    coolUntil = Date.now() + 700; // touchpad-ի իներցիան չշրջի ևս մեկ էջ
+    resetPull();
+    goTo(cur + d, null, d < 0);
+  }
+  function addPull(dy) {
+    const d = Math.sign(dy);
+    if (!d || !canTurn(d) || !(d > 0 ? atBottom() : atTop())) return resetPull();
+    if (Math.sign(pull) !== d) pull = 0;
+    pull += dy;
+    showPull();
+    if (Math.abs(pull) >= PULL) turn(d);
+  }
+  addEventListener(
+    "wheel",
+    (e) => {
+      if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
+      if (e.target.closest && e.target.closest("#pop, .dlg, pre, table, textarea")) return;
+      const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+      addPull(dy);
+      clearTimeout(pullTimer);
+      pullTimer = setTimeout(resetPull, 450);
+    },
+    { passive: true },
+  );
+  let ty = null;
+  addEventListener(
+    "touchstart",
+    (e) => {
+      ty = e.touches.length === 1 && !e.target.closest("#pop, .dlg") ? e.touches[0].clientY : null;
+      pull = 0;
+    },
+    { passive: true },
+  );
+  addEventListener(
+    "touchmove",
+    (e) => {
+      if (ty == null) return;
+      const y = e.touches[0].clientY,
+        dy = (ty - y) * 2.2;
+      ty = y;
+      addPull(dy);
+    },
+    { passive: true },
+  );
+  addEventListener("touchend", () => {
+    ty = null;
+    resetPull();
+  });
+  addEventListener("scroll", () => {
+    if (pull && !(pull > 0 ? atBottom() : atTop())) resetPull();
+  }, { passive: true });
 
   /* size / night */
   $("smaller").onclick = () => resize(-1);
@@ -121,7 +248,7 @@
     const t = $("pasteTa").value;
     if (!t.trim()) return;
     $("pasteDlg").classList.remove("show");
-    open(txtReader(t.trim().split("\n")[0].slice(0, 60), "Տեղադրված տեքստ"));
+    open(txtReader(t.trim().split("\n")[0].slice(0, 60), "Տեղադրված տեքստ", t));
   };
   $("tocBtn").onclick = () => {
     const walk = (items) =>
