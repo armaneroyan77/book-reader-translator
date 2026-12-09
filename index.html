@@ -2,7 +2,8 @@
 <html lang="hy">
   <head>
     <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
+    <meta name="theme-color" content="#efe8dc" />
     <title>Գիրք-թարգմանիչ</title>
     <meta
       name="claude:search"
@@ -35,6 +36,7 @@
       <symbol id="i-full" viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></symbol>
       <symbol id="i-unfull" viewBox="0 0 24 24"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></symbol>
       <symbol id="i-pages" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="8" rx="1.5"/><rect x="3" y="13" width="7" height="8" rx="1.5"/><path d="M14 5h7M14 9h5M14 15h7M14 19h5"/></symbol>
+      <symbol id="i-more" viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.4"/><circle cx="12" cy="12" r="1.4"/><circle cx="19" cy="12" r="1.4"/></symbol>
       <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
     </svg>
 
@@ -43,7 +45,21 @@
         <span class="logo"><svg><use href="#i-book" /></svg></span>
         <h1>Գիրք-թարգմանիչ</h1>
       </div>
-      <div class="tools">
+      <!-- հեռախոսում. վերևի բարակ գոտու կոճակները -->
+      <div class="mbar">
+        <label class="btn pri ico" for="file" aria-label="Բացել գիրք"><svg><use href="#i-open" /></svg></label>
+        <button class="btn" id="mWords" aria-label="Իմ բառերը">
+          <svg><use href="#i-mark" /></svg><span class="badge" id="cnt2">0</span>
+        </button>
+        <button class="btn ico" id="moreBtn" aria-label="Ավելին" aria-expanded="false" aria-controls="tools">
+          <svg><use href="#i-more" /></svg>
+        </button>
+      </div>
+      <div class="tools" id="tools">
+        <div class="mhead">
+          <b>Կարգավորումներ</b
+          ><button class="ib" id="menuX" aria-label="Փակել"><svg><use href="#i-x" /></svg></button>
+        </div>
         <label class="btn pri" for="file"><svg><use href="#i-open" /></svg><span class="lbl">Բացել գիրք</span></label>
         <input
           id="file"
@@ -70,15 +86,16 @@
           </select>
         </label>
         <div class="grp">
+          <span class="glab">Տառի չափ</span>
           <button class="btn" id="smaller" aria-label="Փոքրացնել" title="Փոքրացնել">
             <span class="aa sm">A</span></button
           ><button class="btn" id="bigger" aria-label="Մեծացնել" title="Մեծացնել"><span class="aa">A</span></button>
         </div>
         <button class="btn ico" id="fullBtn" title="Ամբողջ էկրան (F)" aria-label="Ամբողջ էկրան">
-          <svg><use href="#i-full" /></svg>
+          <svg><use href="#i-full" /></svg><span class="lbl m-only">Ամբողջ էկրան</span>
         </button>
         <button class="btn ico" id="nightBtn" aria-pressed="false" title="Գիշերային ռեժիմ" aria-label="Գիշերային ռեժիմ">
-          <svg><use href="#i-moon" /></svg>
+          <svg><use href="#i-moon" /></svg><span class="lbl m-only">Գիշեր</span>
         </button>
         <button class="btn" id="listBtn" title="Իմ բառերը">
           <svg><use href="#i-mark" /></svg><span class="lbl">Իմ բառերը</span><span class="badge" id="cnt">0</span>
@@ -86,6 +103,7 @@
       </div>
       <div id="rp"><i></i></div>
     </header>
+    <div id="menuBg"></div>
 
     <main>
       <section id="lib" class="empty" hidden aria-label="Վերջին գրքերը">
@@ -100,7 +118,11 @@
         <span id="status"></span>
       </div>
       <article class="book flow" id="book"></article>
-      <p class="hint">
+      <p class="hint hint-m">
+        Սեղմիր բառի վրա կամ նշիր մի քանի բառ՝ թարգմանելու համար · հղման ներսի բառը՝ երկար սեղմումով ·
+        ամբողջ էկրանում էջը փոխվում է ոլորելով, մեծացնում ես երկու մատով
+      </p>
+      <p class="hint hint-d">
         Սեղմիր բառի վրա կամ նշիր մի քանի բառ՝ թարգմանելու համար · հղման ներսի բառը՝ <kbd>Alt</kbd> + սեղմում
         (հեռախոսում՝ երկար սեղմում) · <kbd>←</kbd> <kbd>→</kbd> էջեր · <kbd>F</kbd> ամբողջ էկրան (այնտեղ էջը փոխվում է ոլորելով) ·
         գիրքը կարող ես քաշել ու գցել պատուհանի մեջ

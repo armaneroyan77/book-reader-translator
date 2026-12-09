@@ -480,9 +480,24 @@
     $("nightBtn").classList.toggle("on", v);
     $("nightBtn").setAttribute("aria-pressed", v);
     document.documentElement.dataset.theme = v ? "dark" : "light";
+    const tc = document.querySelector('meta[name="theme-color"]');
+    if (tc) tc.content = v ? "#14110d" : "#efe8dc"; // հեռախոսի բրաուզերի վերևի գոտու գույնը
   }
   $("nightBtn").onclick = () => setNight(!night);
   setNight(night);
+
+  /* ---------- mobile menu ----------
+     Հեռախոսում գործիքները (.tools) բացվում են ներքևից դուրս եկող պանելում «⋯» կոճակով */
+  function setMenu(v) {
+    document.body.classList.toggle("menu", v);
+    $("moreBtn").setAttribute("aria-expanded", v);
+  }
+  $("moreBtn").onclick = () => setMenu(!document.body.classList.contains("menu"));
+  $("menuX").onclick = $("menuBg").onclick = () => setMenu(false);
+  ["pasteBtn", "tocBtn", "fullBtn"].forEach((id) => $(id).addEventListener("click", () => setMenu(false)));
+  $("file").addEventListener("change", () => setMenu(false));
+  $("mWords").onclick = () => $("listBtn").click();
+  document.addEventListener("keydown", (e) => e.key === "Escape" && setMenu(false));
 
   /* ---------- dialogs ---------- */
   const openDlg = (id) => $(id).classList.add("show");
@@ -1533,7 +1548,13 @@
       y = a.top + scrollY - 8 - Math.min(pop.offsetHeight || 220, 300);
     pop.style.left = x + "px";
     pop.style.top = y + "px";
+    // հեռախոսում քարտը ներքևում է. ոլորում ենք, որ բառը չմնա նրա տակ
+    if (phone.matches && pop.classList.contains("show")) {
+      const lim = innerHeight - pop.offsetHeight - 16;
+      if (b.bottom > lim) scrollBy({ top: b.bottom - lim, behavior: "smooth" });
+    }
   }
+  const phone = matchMedia("(max-width: 600px)");
   const norm = (w) => w.toLowerCase().trim();
   // soft hyphen-ը և ՛ ՜ ՞ նշանները հանում ենք. Google-ը մաքուր բառը ավելի լավ է թարգմանում
   const clean = (t) => t.replace(/[\u00ad\u055b\u055c\u055e]/g, "").replace(/\s+/g, " ").trim();
@@ -1682,7 +1703,7 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
   };
 
   /* ---------- saved words ---------- */
-  const updCount = () => ($("cnt").textContent = words.length);
+  const updCount = () => ($("cnt").textContent = $("cnt2").textContent = words.length);
   function setSaved(v) {
     $("pSave").classList.toggle("on", v);
     $("pSave").querySelector("span").textContent = v ? "Պահված է" : "Պահել";
