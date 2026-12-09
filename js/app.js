@@ -1,5 +1,9 @@
 {
-  const $ = (id) => document.getElementById(id);
+  /* Ծրագրի տարրերը պահում ենք մեկ անգամ՝ սկզբում, երբ գիրքը դեռ բացված չէ։
+     Այդպես գրքի ներսում id="toc" և նման id-ներ չեն կարող «գողանալ» ծրագրի տարրերը։ */
+  const appEls = {};
+  document.querySelectorAll("[id]").forEach((el) => (appEls[el.id] = el));
+  const $ = (id) => appEls[id] || null;
   const esc = (s) =>
     String(s).replace(
       /[&<>"']/g,
@@ -35,17 +39,57 @@
   let fs = store.get("bt-fs", 18),
     zoom = store.get("bt-zoom", 1);
   document.documentElement.style.setProperty("--fs", fs + "px");
-  async function open(r) {
+  async function open(r, key) {
+    if (R && R !== r && R.dispose) {
+      try {
+        R.dispose(); // նախորդ գրքի blob URL-ները և PDF-ը ազատում ենք
+      } catch (e) {}
+    }
     R = r;
+    r.key = key || "";
+    $("lib").hidden = r.key !== "sample";
     $("bTitle").textContent = r.title;
     $("bSrc").textContent = r.src;
     $("unit").textContent = r.unit;
     $("tocBtn").disabled = !(r.toc && r.toc.length);
     bookEl.className = "book" + (r.flow ? " flow" : "") + (night ? " night" : "");
     buildSide();
-    const s = store.get("bt-pos:" + r.title, 0);
-    await goTo(s < r.n ? s : 0);
+    // դիրքը՝ ըստ ֆայլի (անուն + չափ + փոփոխման ժամանակ), ոչ ըստ վերնագրի
+    let pos = r.key ? store.get("bt-at:" + r.key, null) : null;
+    if (!pos && r.key) {
+      const old = store.get("bt-pos:" + r.title, null); // հին ձևաչափը (միայն գլուխ)
+      if (typeof old === "number") pos = { i: old, f: 0 };
+    }
+    if (!pos && r.libPos) pos = r.libPos;
+    const i = pos && pos.i < r.n ? pos.i : 0;
+    await goTo(i, null, false, pos && pos.f > 0 ? () => setFrac(pos.f, true) : null);
+    if (r.key === "sample") renderLib();
   }
+  /* գրքում որքան ենք ոլորել (0..1), որ նույն տեղից շարունակենք */
+  function getFrac() {
+    const r = bookEl.getBoundingClientRect();
+    return r.height > 0 ? Math.max(0, Math.min(1, -r.top / r.height)) : 0;
+  }
+  function setFrac(f, again) {
+    const r = bookEl.getBoundingClientRect();
+    scrollTo({ top: r.top + scrollY + f * r.height });
+    // նկարները կարող են ուշ բեռնվել և փոխել բարձրությունը. մեկ անգամ էլ ենք ճշտում
+    if (again) setTimeout(() => setFrac(f, false), 350);
+  }
+  let posT = 0;
+  function savePos(now) {
+    if (!R || !R.key) return;
+    clearTimeout(posT);
+    const doSave = () => {
+      if (!R || !R.key) return;
+      const pos = { i: cur, f: +getFrac().toFixed(4) };
+      store.set("bt-at:" + R.key, pos);
+      if (R.inLib) libUpdate(R.key, { pos, n: R.n, title: R.title, opened: Date.now() });
+    };
+    if (now) doSave();
+    else posT = setTimeout(doSave, 600);
+  }
+  addEventListener("scroll", () => savePos(), { passive: true });
   async function goTo(i, frag, atEnd, after) {
     if (!R || i < 0 || i >= R.n) return;
     cur = i;
@@ -56,7 +100,6 @@
     $("prev").disabled = i === 0;
     $("next").disabled = i >= R.n - 1;
     document.querySelector("#rp i").style.width = (R.n > 1 ? ((i + 1) / R.n) * 100 : 100) + "%";
-    store.set("bt-pos:" + R.title, i);
     markSide();
     const my = ++job;
     try {
@@ -66,13 +109,18 @@
       if (my === job)
         bookEl.innerHTML = '<div class="bk" style="padding:40px">Այս էջը չհաջողվեց ցուցադրել։</div>';
     }
-    if (my !== job || frag) return;
-    if (after) return after();
+    if (my !== job) return;
+    if (frag) return savePos();
+    if (after) {
+      after();
+      return savePos();
+    }
     if (atEnd) {
       const end = () => scrollTo({ top: document.documentElement.scrollHeight });
       end();
       requestAnimationFrame(end);
     } else scrollTo({ top: 0 });
+    savePos(true);
   }
   $("prev").onclick = () => goTo(cur - 1);
   $("next").onclick = () => goTo(cur + 1);
@@ -338,7 +386,7 @@
   const atTop = () => scrollY <= 4;
   const busy = () =>
     !R ||
-    !full || document.querySelector(".dlg.show") || document.getElementById("drop").classList.contains("show");
+    !full || document.querySelector(".dlg.show") || $("drop").classList.contains("show");
   const canTurn = (d) => !busy() && cur + d >= 0 && cur + d < R.n && Date.now() > coolUntil;
   function showPull() {
     const d = Math.sign(pull),
@@ -455,7 +503,7 @@
     const t = $("pasteTa").value;
     if (!t.trim()) return;
     $("pasteDlg").classList.remove("show");
-    open(txtReader(t.trim().split("\n")[0].slice(0, 60), "Տեղադրված տեքստ", t));
+    open(txtReader(t.trim().split("\n")[0].slice(0, 60), "Տեղադրված տեքստ", t), "t:" + hash(t));
   };
   $("tocBtn").onclick = () => {
     const walk = (items) =>
@@ -485,15 +533,27 @@
   };
 
   /* ---------- open files ---------- */
-  async function openFile(f) {
+  // կարճ հեշ (FNV-1a)՝ տեղադրված տեքստի դիրքը հիշելու համար
+  function hash(t) {
+    let h = 0x811c9dc5;
+    for (let i = 0; i < t.length; i++) h = Math.imul(h ^ t.charCodeAt(i), 0x01000193);
+    return (h >>> 0).toString(36) + t.length.toString(36);
+  }
+  const fileKey = (f) => "f:" + f.name + ":" + f.size + ":" + (f.lastModified || 0);
+  async function openFile(f, fromLib) {
     if (!f) return;
     const name = f.name.replace(/\.[^.]+$/, "");
+    const key = fileKey(f);
     status("Բացում եմ …");
     bar(0.15);
     try {
-      if (/\.epub$/i.test(f.name)) await open(await epubReader(f, name));
-      else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") await open(await pdfReader(f, name));
-      else await open(txtReader(name, f.name, await readTxt(f)));
+      let r;
+      if (/\.epub$/i.test(f.name)) r = await epubReader(f, name);
+      else if (/\.pdf$/i.test(f.name) || f.type === "application/pdf") r = await pdfReader(f, name);
+      else r = txtReader(name, f.name, await readTxt(f));
+      r.inLib = await libSave(f, key, r, fromLib);
+      if (fromLib && fromLib.pos) r.libPos = fromLib.pos;
+      await open(r, key);
       status(R.n + " " + (R.unit === "Էջ" ? "էջ" : "գլուխ"));
     } catch (err) {
       console.error(err);
@@ -538,9 +598,128 @@
     openFile(e.dataTransfer.files[0]);
   });
 
+  /* ---------- library: opened books in IndexedDB («Վերջին գրքերը») ---------- */
+  const LIB_MAX = 30;
+  let dbP = null;
+  function db() {
+    if (!window.indexedDB) return Promise.reject(new Error("no idb"));
+    return (dbP ||= new Promise((ok, bad) => {
+      const q = indexedDB.open("bt-lib", 1);
+      q.onupgradeneeded = () => q.result.createObjectStore("books", { keyPath: "key" });
+      q.onsuccess = () => {
+        // այլ ներդիր կամ ջնջում է պահանջում բազան. փակում ենք, հաջորդ անգամ նորից կբացենք
+        q.result.onversionchange = () => {
+          q.result.close();
+          dbP = null;
+        };
+        ok(q.result);
+      };
+      q.onerror = () => bad(q.error);
+      q.onblocked = () => bad(new Error("idb blocked"));
+      // որոշ բրաուզերներում (գաղտնի ռեժիմ, file://) IndexedDB-ն կարող է չպատասխանել.
+      // գիրքը բացելը դրա պատճառով չպետք է կախվի
+      setTimeout(() => bad(new Error("idb timeout")), 3000);
+    }).catch((e) => {
+      dbP = null;
+      throw e;
+    }));
+  }
+  async function tx(mode, fn) {
+    const d = await db();
+    return new Promise((ok, bad) => {
+      const t = d.transaction("books", mode);
+      const st = t.objectStore("books");
+      let out;
+      Promise.resolve(fn(st)).then((v) => (out = v));
+      t.oncomplete = () => ok(out);
+      t.onerror = () => bad(t.error);
+      t.onabort = () => bad(t.error);
+      setTimeout(() => bad(new Error("idb tx timeout")), 5000);
+    });
+  }
+  const req = (q) => new Promise((ok, bad) => ((q.onsuccess = () => ok(q.result)), (q.onerror = () => bad(q.error))));
+  async function libList() {
+    try {
+      const all = await tx("readonly", (st) => req(st.getAll()));
+      return (all || []).sort((a, b) => b.opened - a.opened);
+    } catch (e) {
+      return [];
+    }
+  }
+  // պահում ենք ֆայլը (Blob) գրադարանում. վերադարձնում է true, եթե հաջողվեց
+  async function libSave(f, key, r, old) {
+    try {
+      await tx("readwrite", async (st) => {
+        const prev = old || (await req(st.get(key)));
+        st.put({
+          key,
+          name: f.name,
+          size: f.size,
+          lastModified: f.lastModified || 0,
+          type: f.type,
+          blob: f,
+          title: r.title,
+          n: r.n,
+          unit: r.unit,
+          pos: (prev && prev.pos) || null,
+          opened: Date.now(),
+        });
+      });
+      const all = await libList();
+      if (all.length > LIB_MAX) await tx("readwrite", (st) => all.slice(LIB_MAX).forEach((b) => st.delete(b.key)));
+      return true;
+    } catch (e) {
+      console.warn("library", e); // օր.՝ գաղտնի ռեժիմ կամ տեղը լցված է
+      return false;
+    }
+  }
+  async function libUpdate(key, patch) {
+    try {
+      await tx("readwrite", async (st) => {
+        const b = await req(st.get(key));
+        if (b) st.put(Object.assign(b, patch));
+      });
+    } catch (e) {}
+  }
+  const fmtSize = (n) => (n > 1048576 ? (n / 1048576).toFixed(1) + " ՄԲ" : Math.max(1, Math.round(n / 1024)) + " ԿԲ");
+  async function renderLib() {
+    const list = await libList();
+    const el = $("libList");
+    $("lib").classList.toggle("empty", !list.length);
+    el.innerHTML = list
+      .map(
+        (b) =>
+          `<li><button class="lbk" data-k="${esc(b.key)}"><span class="ext">${esc((b.name.split(".").pop() || "").toUpperCase())}</span><b>${esc(b.title || b.name)}</b><small>${esc(b.name)} · ${fmtSize(b.size)}${b.pos && b.n ? ` · ${esc(b.unit || "Էջ")} ${b.pos.i + 1} / ${b.n}` : ""}</small></button><button class="ib" data-del="${esc(b.key)}" aria-label="Ջնջել" title="Ջնջել գրադարանից"><svg><use href="#i-x" /></svg></button></li>`,
+      )
+      .join("");
+  }
+  $("libList").onclick = async (e) => {
+    const del = e.target.closest("[data-del]");
+    if (del) {
+      try {
+        await tx("readwrite", (st) => st.delete(del.dataset.del));
+      } catch (err) {}
+      return renderLib();
+    }
+    const b = e.target.closest("[data-k]");
+    if (!b) return;
+    const rec = (await libList()).find((x) => x.key === b.dataset.k);
+    if (!rec) return renderLib();
+    const f =
+      rec.blob instanceof File
+        ? rec.blob
+        : new File([rec.blob], rec.name, { type: rec.type, lastModified: rec.lastModified });
+    openFile(f, rec);
+  };
+
   /* ---------- TXT: kept exactly, line breaks and spacing included ---------- */
   async function readTxt(f) {
     const b = await f.arrayBuffer();
+    const u = new Uint8Array(b, 0, Math.min(3, b.byteLength));
+    // նախ BOM-ը. UTF-16 ֆայլերը առանց սրա «աղբ» էին դառնում
+    if (u[0] === 0xff && u[1] === 0xfe) return new TextDecoder("utf-16le").decode(b);
+    if (u[0] === 0xfe && u[1] === 0xff) return new TextDecoder("utf-16be").decode(b);
+    if (u[0] === 0xef && u[1] === 0xbb && u[2] === 0xbf) return new TextDecoder("utf-8").decode(b);
     try {
       return new TextDecoder("utf-8", { fatal: true }).decode(b);
     } catch (e) {
@@ -741,24 +920,80 @@
       for (const s of d.querySelectorAll("style")) css += await cssFrom(path, s.textContent);
       const body = d.querySelector("body") || d.documentElement;
       body
-        .querySelectorAll("script,iframe,object,embed,form,link,meta,style,audio,video")
+        .querySelectorAll(
+          "script,iframe,object,embed,form,link,meta,style,audio,video,base,animate,set,animateMotion," +
+            "animateTransform,foreignObject,source,track,frame,frameset,noscript,template",
+        )
         .forEach((x) => x.remove());
-      for (const el of body.querySelectorAll("*"))
-        for (const a of [...el.attributes]) if (/^on/i.test(a.name)) el.removeAttribute(a.name);
-      for (const img of body.querySelectorAll("img[src]"))
-        img.setAttribute("src", await blobUrl(resolve(path, img.getAttribute("src"))));
+      const XL = "http://www.w3.org/1999/xlink";
+      const badUrl = (v) => /^(javascript|vbscript):/i.test(String(v).replace(/[\s\x00-\x1f]+/g, ""));
+      const all = [...body.querySelectorAll("*")];
+      for (const el of all)
+        for (const a of [...el.attributes]) {
+          if (/^on/i.test(a.name) || badUrl(a.value) || a.name === "srcset" || a.name === "sizes")
+            el.removeAttributeNode(a);
+        }
+      /* id-ները ստանում են «bk-» նախածանց, որ չբախվեն ծրագրի id-ների հետ (օր.՝ id="toc"),
+         և ներքին հղումները (#x, url(#x), aria-*, for) փոխում ենք համապատասխանաբար */
+      const P = "bk-";
+      const pfxUrl = (v) => v.replace(/url\(\s*(['"]?)#([^'")\s]+)\1\s*\)/g, (m, q, id) => `url(${q}#${P}${id}${q})`);
+      for (const el of all) {
+        if (el.id) el.id = P + el.id;
+        for (const n of ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "for", "headers", "list"])
+          if (el.hasAttribute(n))
+            el.setAttribute(n, el.getAttribute(n).trim().split(/\s+/).map((x) => P + x).join(" "));
+        for (const a of [...el.attributes])
+          if (a.name !== "style" && a.value.includes("url(#")) a.value = pfxUrl(a.value);
+      }
+      for (const el of body.querySelectorAll("use")) {
+        const h = el.getAttribute("href") || el.getAttributeNS(XL, "href") || "";
+        if (h.startsWith("#")) {
+          el.setAttribute("href", "#" + P + h.slice(1));
+          if (el.hasAttributeNS(XL, "href")) el.setAttributeNS(XL, "xlink:href", "#" + P + h.slice(1));
+        } else {
+          el.removeAttribute("href");
+          el.removeAttributeNS(XL, "href");
+        }
+      }
+      // style="" ատրիբուտներ. position:fixed → absolute, url(...)՝ zip-ից կամ ջնջել
+      for (const el of body.querySelectorAll("[style]")) {
+        let st = el.getAttribute("style").replace(/position\s*:\s*fixed/gi, "position:absolute");
+        for (const m of [...st.matchAll(/url\(\s*(['"]?)([^'")]+)\1\s*\)/g)]) {
+          const u = m[2].trim();
+          let to;
+          if (u.startsWith("#")) to = `url(#${P}${u.slice(1)})`;
+          else if (/^data:image\//i.test(u)) to = m[0];
+          else if (/^[a-z][a-z0-9+.-]*:/i.test(u)) to = "none";
+          else {
+            const d = await dataUrl(resolve(path, u));
+            to = d ? `url("${d}")` : "none";
+          }
+          st = st.split(m[0]).join(to);
+        }
+        el.setAttribute("style", st);
+      }
+      for (const img of body.querySelectorAll("img[src]")) {
+        const src = img.getAttribute("src");
+        // data:image-ը թողնում ենք, արտաքին http(s)-ը չենք բեռնում (ինչպես առաջ), մնացածը՝ zip-ից
+        if (!/^data:image\//i.test(src))
+          img.setAttribute("src", /^[a-z][a-z0-9+.-]*:/i.test(src) ? "" : await blobUrl(resolve(path, src)));
+      }
       for (const im of body.querySelectorAll("image")) {
-        const h = im.getAttribute("href") || im.getAttributeNS("http://www.w3.org/1999/xlink", "href");
+        const h = im.getAttribute("href") || im.getAttributeNS(XL, "href");
         if (h) {
           const u = await blobUrl(resolve(path, h));
           im.setAttribute("href", u);
-          im.setAttributeNS("http://www.w3.org/1999/xlink", "href", u);
+          im.setAttributeNS(XL, "xlink:href", u);
         }
       }
-      for (const a of body.querySelectorAll("a[href]")) {
-        const h = a.getAttribute("href");
+      // հղումներ, նաև SVG <a xlink:href>
+      for (const a of body.querySelectorAll("a")) {
+        const h = a.getAttribute("href") || a.getAttributeNS(XL, "href");
+        a.removeAttributeNS(XL, "href");
+        if (!h) continue;
         if (/^[a-z][a-z0-9+.-]*:/i.test(h)) {
-          if (/^https?:/i.test(h)) {
+          if (/^(https?|mailto):/i.test(h)) {
+            a.setAttribute("href", h);
             a.setAttribute("target", "_blank");
             a.setAttribute("rel", "noopener");
           } else a.removeAttribute("href");
@@ -783,6 +1018,10 @@
       unit: "Գլուխ",
       flow: true,
       toc,
+      dispose: () => {
+        Object.values(blobs).forEach((u) => URL.revokeObjectURL(u));
+        chapters.clear();
+      },
       show: async (i, frag, my) => {
         status("Բեռնում եմ …");
         const c = await chapter(spine[i]);
@@ -794,7 +1033,7 @@
         status("");
         if (frag) {
           const t =
-            bookEl.querySelector("#" + CSS.escape(frag)) ||
+            bookEl.querySelector("#" + CSS.escape("bk-" + frag)) ||
             bookEl.querySelector('[name="' + CSS.escape(frag) + '"]');
           if (t) t.scrollIntoView();
           else scrollTo({ top: 0 });
@@ -825,6 +1064,8 @@
             .trim()
             .replace(/^html\b\s*/i, "")
             .replace(/^:root\b\s*/i, "");
+          // գրքի id-ները հիմա «bk-» նախածանցով են
+          x = x.replace(/#(-?[_a-zA-Z\u00a0-\uffff][\w\u00a0-\uffff-]*)/g, "#bk-$1");
           if (!x) return ".bk";
           if (/^body\b/i.test(x)) return ".bk" + x.slice(4);
           return ".bk " + x;
@@ -837,7 +1078,9 @@
           o +=
             sel(r.selectorText) +
             "{" +
-            r.style.cssText.replace(/position:\s*fixed/gi, "position:absolute") +
+            r.style.cssText
+              .replace(/position:\s*fixed/gi, "position:absolute")
+              .replace(/url\(\s*(['"]?)#/g, "url($1#bk-") +
             "}";
         else if (r instanceof CSSMediaRule) o += "@media " + r.media.mediaText + "{" + walk(r.cssRules) + "}";
         else if (window.CSSSupportsRule && r instanceof CSSSupportsRule)
@@ -858,8 +1101,34 @@
     if (window.__pdf) return window.__pdf;
     const B = "https://cdn.jsdelivr.net/npm/pdfjs-dist@6.2.108/legacy/build/";
     const lib = await import(B + "pdf.min.mjs");
-    globalThis.pdfjsWorker = await import(B + "pdf.worker.min.mjs");
-    lib.GlobalWorkerOptions.workerSrc = B + "pdf.worker.min.mjs";
+    const W = B + "pdf.worker.min.mjs";
+    /* PDF-ը վերլուծվում է առանձին worker-ում, որ մեծ PDF-ի ժամանակ էջը չսառչի։
+       CDN-ից worker ուղղակի չի կարելի ստեղծել (այլ origin), դրա համար Blob URL ենք
+       ստեղծում, որը ներմուծում է CDN-ի ֆայլը։ */
+    try {
+      const url = URL.createObjectURL(
+        new Blob([`import "${W}"; postMessage({ btReady: 1 });`], { type: "text/javascript" }),
+      );
+      const w = new Worker(url, { type: "module" });
+      await new Promise((ok, bad) => {
+        const t = setTimeout(() => bad(new Error("worker timeout")), 20000);
+        w.addEventListener("error", (e) => (clearTimeout(t), e.preventDefault(), bad(e)), { once: true });
+        const onMsg = (e) => {
+          if (!e.data || !e.data.btReady) return;
+          clearTimeout(t);
+          w.removeEventListener("message", onMsg);
+          ok();
+        };
+        w.addEventListener("message", onMsg);
+      });
+      URL.revokeObjectURL(url);
+      lib.GlobalWorkerOptions.workerPort = w;
+    } catch (e) {
+      // պահեստային տարբերակ. աշխատում է հիմնական thread-ում (ավելի դանդաղ)
+      console.warn("pdf.js worker failed, using main thread", e);
+      globalThis.pdfjsWorker = await import(W);
+      lib.GlobalWorkerOptions.workerSrc = W;
+    }
     return (window.__pdf = lib);
   }
   let pdfTask = null;
@@ -911,6 +1180,7 @@
       flow: false,
       pdf: true,
       toc,
+      dispose: () => doc.destroy(),
       goDest,
       thumb: async (i, w) => {
         const page = await doc.getPage(i + 1);
@@ -999,17 +1269,25 @@
       },
     };
   }
-  let rz;
+  /* Հեռախոսում հասցեի տողը թաքնվելիս/երևալիս «resize» է գալիս, բայց լայնությունը չի փոխվում։
+     PDF-ը վերանկարում ենք միայն երբ լայնությունն է փոխվել, և պահում ենք ոլորման տեղը։ */
+  let rz,
+    lastW = innerWidth;
   addEventListener("resize", () => {
     clearTimeout(rz);
     rz = setTimeout(() => {
-      if (R && R.pdf) goTo(cur);
-      else if (curRange) place(curRange);
+      if (R && R.pdf && innerWidth !== lastW) {
+        lastW = innerWidth;
+        const f = getFrac();
+        goTo(cur, null, false, () => setFrac(f));
+      } else if (curRange) place(curRange);
     }, 250);
   });
 
   /* ---------- clicking a word ---------- */
-  const LET = /[\p{L}\p{M}\p{N}_'’]/u;
+  // ՛ ՜ ՞ (U+055B, U+055C, U+055E) և soft hyphen (U+00AD) բառի ներսում են լինում. «ինչո՞ւ»-ն մեկ բառ է
+  const LET = /[\p{L}\p{M}\p{N}_'’\u055b\u055c\u055e\u00ad]/u;
+  const EDGE = /['’_\u00ad]/; // բառի սկզբում/վերջում սրանք բառի մաս չեն
   function caretAt(x, y) {
     if (document.caretPositionFromPoint) {
       const p = document.caretPositionFromPoint(x, y);
@@ -1020,6 +1298,42 @@
       return r && { node: r.startContainer, off: r.startOffset };
     }
   }
+  /* Բառը կարող է բաժանված լինել հարևան տեքստային հանգույցների միջև
+     (<span>wo</span><span>rd</span>)։ Շարունակում ենք հարևան հանգույցներով,
+     քանի դեռ չենք հանդիպել բացատի, <br>-ի, նկարի կամ բլոկային էլեմենտի։ PDF-ում՝ ոչ։ */
+  const inlineEl = (el) =>
+    !/^(BR|IMG|svg|HR|INPUT|TEXTAREA|SELECT)$/i.test(el.nodeName) &&
+    /^(inline|contents)$/.test(getComputedStyle(el).display);
+  const blockOf = (n) => {
+    let el = n.parentElement;
+    while (el && el !== bookEl && inlineEl(el)) el = el.parentElement;
+    return el;
+  };
+  function extend(node, off, dir) {
+    const blk = blockOf(node);
+    const tw = document.createTreeWalker(bookEl, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT);
+    tw.currentNode = node;
+    for (let k = 0; k < 20; k++) {
+      const n = dir < 0 ? tw.previousNode() : tw.nextNode();
+      if (!n || n === bookEl) break;
+      if (n.nodeType === 1) {
+        // հետ գնալիս ծնողները նույնպես են հանդիպում. բլոկ ծնողը նշանակում է բառի սահման
+        if (!inlineEl(n)) break;
+        continue;
+      }
+      const t = n.data;
+      if (!t.length) continue;
+      if (blockOf(n) !== blk) break;
+      let i = dir < 0 ? t.length : 0;
+      if (dir < 0) while (i > 0 && LET.test(t[i - 1])) i--;
+      else while (i < t.length && LET.test(t[i])) i++;
+      if (dir < 0 ? i === t.length : i === 0) break; // հարևանը բառով չի սկսվում/վերջանում
+      node = n;
+      off = i;
+      if (dir < 0 ? i > 0 : i < t.length) break; // բառը այստեղ ավարտվեց
+    }
+    return [node, off];
+  }
   function wordAt(x, y) {
     const c = caretAt(x, y);
     if (!c || !c.node || c.node.nodeType !== 3 || !bookEl.contains(c.node)) return null;
@@ -1028,19 +1342,50 @@
       e = c.off;
     while (s > 0 && LET.test(t[s - 1])) s--;
     while (e < t.length && LET.test(t[e])) e++;
-    while (s < e && /['’_]/.test(t[s])) s++;
-    while (e > s && /['’_]/.test(t[e - 1])) e--;
-    if (s === e || !/\p{L}/u.test(t.slice(s, e))) return null;
+    let sn = c.node,
+      en = c.node;
+    const pdf = !!c.node.parentElement.closest(".textLayer");
+    if (!pdf && s === 0) [sn, s] = extend(c.node, 0, -1);
+    if (!pdf && e === t.length) [en, e] = extend(c.node, t.length, 1);
+    while (s < sn.data.length && (sn !== en || s < e) && EDGE.test(sn.data[s])) s++;
+    while (e > 0 && (sn !== en || e > s) && EDGE.test(en.data[e - 1])) e--;
     const r = document.createRange();
-    r.setStart(c.node, s);
-    r.setEnd(c.node, e);
+    try {
+      r.setStart(sn, s);
+      r.setEnd(en, e);
+    } catch (err) {
+      return null;
+    }
+    if (r.collapsed || !/\p{L}/u.test(r.toString())) return null;
     const hit = [...r.getClientRects()].some(
       (b) => x >= b.left - 3 && x <= b.right + 3 && y >= b.top - 3 && y <= b.bottom + 3,
     );
     return hit ? r : null;
   }
+  // թարգմանում ենք կետի տակի բառը. PDF-ի հղման շերտը (.lk) ժամանակավորապես անջատում ենք
+  function translateAt(x, y) {
+    bookEl.classList.add("nolk");
+    const r = wordAt(x, y);
+    bookEl.classList.remove("nolk");
+    if (r) show(r.toString(), r, false);
+    else hide();
+  }
+  let lpT = 0,
+    lpDone = false;
   bookEl.addEventListener("click", (e) => {
+    if (lpDone) {
+      // երկար սեղմումով արդեն թարգմանել ենք
+      lpDone = false;
+      e.preventDefault();
+      return;
+    }
     const a = e.target.closest("a");
+    // Alt + click հղման վրա՝ թարգմանել բառը, ոչ թե անցնել հղումով
+    if (a && e.altKey) {
+      e.preventDefault();
+      translateAt(e.clientX, e.clientY);
+      return;
+    }
     if (a && a.dataset.in) {
       e.preventDefault();
       R.link && R.link(a.dataset.in);
@@ -1061,6 +1406,48 @@
     const r = wordAt(e.clientX, e.clientY);
     if (r) show(r.toString(), r, false);
     else hide();
+  });
+  // հեռախոսում. երկար սեղմում հղման վրա → թարգմանել բառը
+  bookEl.addEventListener(
+    "touchstart",
+    (e) => {
+      clearTimeout(lpT);
+      lpDone = false;
+      const a = e.target.closest("a");
+      if (!a || e.touches.length !== 1) return;
+      const { clientX: x, clientY: y } = e.touches[0];
+      lpT = setTimeout(() => {
+        lpDone = true;
+        translateAt(x, y);
+      }, 550);
+    },
+    { passive: true },
+  );
+  bookEl.addEventListener("touchmove", () => clearTimeout(lpT), { passive: true });
+  bookEl.addEventListener("touchend", (e) => {
+    clearTimeout(lpT);
+    if (lpDone) e.preventDefault(); // չբացել հղումը
+  });
+  bookEl.addEventListener("contextmenu", (e) => {
+    if (lpDone && e.target.closest("a")) e.preventDefault();
+  });
+  /* հեռախոսում նշելը (selection) click չի առաջացնում. լսում ենք selectionchange-ը */
+  let lastPtr = "mouse",
+    selT = 0,
+    selShown = "";
+  addEventListener("pointerdown", (e) => (lastPtr = e.pointerType), true);
+  document.addEventListener("selectionchange", () => {
+    clearTimeout(selT);
+    if (lastPtr === "mouse") return; // մկնիկի դեպքում click-ն արդեն աշխատում է
+    selT = setTimeout(() => {
+      const sel = getSelection();
+      if (!sel || sel.isCollapsed || !sel.rangeCount) return (selShown = "");
+      const text = sel.toString().replace(/\s+/g, " ").trim().slice(0, 300);
+      if (!text || text === selShown || !bookEl.contains(sel.anchorNode) || !bookEl.contains(sel.focusNode)) return;
+      selShown = text;
+      const r = sel.getRangeAt(0).cloneRange();
+      show(text, r, !/^\S+$/.test(text));
+    }, 400);
   });
 
   function ctxOf(r) {
@@ -1129,11 +1516,13 @@
     if (!rs.length) return;
     const a = rs[0],
       b = rs[rs.length - 1];
+    // բառը կարող է մի քանի span-ից լինել. ընդգծում ենք առաջին տողի բոլոր մասերը
+    const right = Math.max(...rs.filter((q) => Math.abs(q.top - a.top) < a.height / 2).map((q) => q.right));
     Object.assign(hl.style, {
       display: "block",
       left: a.left + scrollX + "px",
       top: a.top + scrollY + "px",
-      width: (rs.length > 1 ? a.width : a.width) + "px",
+      width: right - a.left + "px",
       height: a.height + "px",
     });
     const pw = Math.min(350, innerWidth - 20);
@@ -1146,35 +1535,63 @@
     pop.style.top = y + "px";
   }
   const norm = (w) => w.toLowerCase().trim();
+  // soft hyphen-ը և ՛ ՜ ՞ նշանները հանում ենք. Google-ը մաքուր բառը ավելի լավ է թարգմանում
+  const clean = (t) => t.replace(/[\u00ad\u055b\u055c\u055e]/g, "").replace(/\s+/g, " ").trim();
+  // պահված բառ. k՝ փոքրատառ բանալի կրկնությունների համար, w՝ բնօրինակ ձևը ցուցադրելու համար
+  const wKey = (x) => x.k || norm(clean(x.w));
   let words = store.get("bt-words", []);
+  /* Google-ի թարգմանությունների մշտական քեշ localStorage-ում. բանալին՝ լեզու + բառ
+     (Google-ը համատեքստը հաշվի չի առնում), առավելագույնը ~2000 գրառում */
+  const TR_MAX = 2000;
+  const trGet = (lang, w) => store.get("bt-tr:" + lang + ":" + w, null);
+  function trSet(lang, w, res) {
+    const k = "bt-tr:" + lang + ":" + w;
+    const idx = store.get("bt-tr-idx", []).filter((x) => x !== k);
+    idx.push(k);
+    while (idx.length > TR_MAX) {
+      try {
+        localStorage.removeItem(idx.shift());
+      } catch (e) {}
+    }
+    store.set(k, res);
+    store.set("bt-tr-idx", idx);
+  }
   async function show(text, r, phrase) {
     hide();
     curRange = r;
     const lang = langSel.value;
     const { ctx, code } = ctxOf(r);
-    curWord = { w: norm(text), tr: "" };
-    $("pWord").textContent = text;
+    const q = clean(text);
+    curWord = { w: text.replace(/\u00ad/g, "").trim(), k: norm(q), tr: "", ctx };
+    $("pWord").textContent = curWord.w;
     $("pTr").textContent = "";
     $("pInfo").textContent = "";
     $("pG").href =
-      `https://translate.google.com/?sl=auto&tl=${gCode[lang]}&text=${encodeURIComponent(text)}&op=translate`;
-    setSaved(words.some((x) => x.w === curWord.w));
+      `https://translate.google.com/?sl=auto&tl=${gCode[lang]}&text=${encodeURIComponent(q)}&op=translate`;
+    setSaved(words.some((x) => wKey(x) === curWord.k));
     pop.classList.add("show");
     place(r);
-    const key = [lang, curWord.w, ctx].join("|");
+    const key = [lang, curWord.k].join("|");
     if (cache[key]) return fill(cache[key]);
+    const stored = trGet(lang, curWord.k);
+    if (stored) {
+      cache[key] = stored;
+      return fill(stored);
+    }
     $("pTr").innerHTML = '<span class="wait">Թարգմանում եմ…</span>';
     ctrl = new AbortController();
     const mine = r;
     const signal = ctrl.signal;
-    let res = null;
+    let res = null,
+      fromGoogle = false;
     try {
-      res = await google(text, gCode[lang], signal);
+      res = await google(q, gCode[lang], signal);
+      fromGoogle = true;
     } catch (err) {
       if (err && err.name === "AbortError") return;
       if (sample) {
         try {
-          res = await claudeTr(text, ctx, code, lang, phrase, signal);
+          res = await claudeTr(q, ctx, code, lang, phrase, signal);
         } catch (e2) {
           if (e2 && (e2.name === "AbortError" || e2.code === "aborted")) return;
         }
@@ -1187,6 +1604,7 @@
       return;
     }
     cache[key] = res;
+    if (fromGoogle) trSet(lang, curWord.k, res);
     fill(res);
     place(mine);
   }
@@ -1236,7 +1654,7 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
     let h = "";
     const top = [];
     if (r.pos) top.push(`<span class="chip pos">${esc(r.pos)}</span>`);
-    if (r.base && norm(r.base) !== curWord.w) top.push(`<span class="chip base">${esc(r.base)}</span>`);
+    if (r.base && norm(r.base) !== curWord.k) top.push(`<span class="chip base">${esc(r.base)}</span>`);
     if (top.length) h += `<div class="row">${top.join("")}</div>`;
     if (r.meaning) h += `<p class="mean">${esc(r.meaning)}</p>`;
     const alts = String(r.other || "")
@@ -1248,6 +1666,12 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
     $("pInfo").innerHTML = h;
     curWord.tr = r.translation || "";
     curWord.src = r.src || "";
+    // եթե «Պահել»-ը սեղմվել էր մինչև թարգմանության գալը, լրացնում ենք այն հիմա
+    const ex = words.find((x) => wKey(x) === curWord.k);
+    if (ex && !ex.tr && curWord.tr) {
+      ex.tr = curWord.tr;
+      store.set("bt-words", words);
+    }
   }
   $("pSpeak").onclick = () => {
     if (!curWord || !window.speechSynthesis) return;
@@ -1265,10 +1689,23 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
   }
   $("pSave").onclick = () => {
     if (!curWord) return;
-    const ex = words.find((x) => x.w === curWord.w);
+    const ex = words.find((x) => wKey(x) === curWord.k);
+    const book = R && R.key !== "sample" ? R.title : "";
     if (ex) {
       if (curWord.tr) ex.tr = curWord.tr;
-    } else words.unshift({ w: curWord.w, tr: curWord.tr, lang: langSel.value, book: R ? R.title : "" });
+      ex.lang = langSel.value;
+      ex.k = curWord.k;
+      if (curWord.ctx) ex.ctx = curWord.ctx;
+      if (book) ex.book = book;
+    } else
+      words.unshift({
+        w: curWord.w,
+        k: curWord.k,
+        tr: curWord.tr,
+        lang: langSel.value,
+        book,
+        ctx: curWord.ctx || "",
+      });
     store.set("bt-words", words);
     setSaved(true);
     updCount();
@@ -1278,7 +1715,7 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
       ? words
           .map(
             (x, i) =>
-              `<li><b>${esc(x.w)}${x.book ? `<small>${esc(x.book)}</small>` : ""}</b><span>${esc(x.tr || "—")}</span><button data-i="${i}" aria-label="Ջնջել"><svg><use href="#i-x" /></svg></button></li>`,
+              `<li><b>${esc(x.w)}${x.book ? `<small>${esc(x.book)}</small>` : ""}</b><span>${esc(x.tr || "—")}</span><button data-i="${i}" aria-label="Ջնջել"><svg><use href="#i-x" /></svg></button>${x.ctx ? `<q>${esc(x.ctx)}</q>` : ""}</li>`,
           )
           .join("")
       : '<li class="empty">Դեռ բառ չես պահել։<br />Սեղմիր բառի վրա և ընտրիր «Պահել»։</li>';
@@ -1303,6 +1740,19 @@ Target language: ${lang}. Reply ONLY with JSON: {"translation":"best translation
       $("copyList").querySelector("span").textContent = "Չհաջողվեց";
     }
   };
+  // CSV Anki-ի և Excel-ի համար. UTF-8 BOM-ով, որ Excel-ը հայերենը ճիշտ ցույց տա
+  $("exportCsv").onclick = () => {
+    const cell = (v) => '"' + String(v || "").replace(/"/g, '""').replace(/[\r\n]+/g, " ") + '"';
+    const rows = words.map((x) => [x.w, x.tr, x.ctx, x.book].map(cell).join(";"));
+    const blob = new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "im-barery.csv";
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
   updCount();
 
   /* ---------- sample book (shows pictures, code and tables kept) ---------- */
@@ -1321,14 +1771,20 @@ print(greet("Anna"))</code></pre>
 <table><thead><tr><th>Word</th><th>What it does</th></tr></thead><tbody><tr><td><code>def</code></td><td>defines a new function</td></tr><tr><td><code>return</code></td><td>gives back the result</td></tr><tr><td><code>print</code></td><td>shows text on the screen</td></tr></tbody></table>
 <p>Try changing the name and running the program again. Small experiments like this are the fastest way to learn.</p>`,
   ];
-  open({
-    title: "Օրինակ գիրք",
-    src: "փորձնական տեքստ, որ տեսնես ինչպես է աշխատում",
-    n: 1,
-    unit: "Էջ",
-    flow: true,
-    show: async () => {
-      bookEl.innerHTML = '<div class="bk">' + SAMPLE[0] + "</div>";
-    },
-  });
+  const openSample = () =>
+    open(
+      {
+        title: "Օրինակ գիրք",
+        src: "փորձնական տեքստ, որ տեսնես ինչպես է աշխատում",
+        n: 1,
+        unit: "Էջ",
+        flow: true,
+        show: async () => {
+          bookEl.innerHTML = '<div class="bk">' + SAMPLE[0] + "</div>";
+        },
+      },
+      "sample",
+    );
+  document.querySelector(".brand").onclick = openSample; // լոգոն վերադարձնում է սկզբնական էջ
+  openSample();
 }
