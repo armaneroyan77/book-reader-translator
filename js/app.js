@@ -28,6 +28,10 @@
   let R = null,
     cur = 0,
     job = 0;
+  const FMIN = 12,
+    FMAX = 44,
+    ZMIN = 0.4,
+    ZMAX = 4;
   let fs = store.get("bt-fs", 18),
     zoom = store.get("bt-zoom", 1);
   document.documentElement.style.setProperty("--fs", fs + "px");
@@ -42,7 +46,7 @@
     const s = store.get("bt-pos:" + r.title, 0);
     await goTo(s < r.n ? s : 0);
   }
-  async function goTo(i, frag, atEnd) {
+  async function goTo(i, frag, atEnd, after) {
     if (!R || i < 0 || i >= R.n) return;
     cur = i;
     hide();
@@ -63,6 +67,7 @@
         bookEl.innerHTML = '<div class="bk" style="padding:40px">Այս էջը չհաջողվեց ցուցադրել։</div>';
     }
     if (my !== job || frag) return;
+    if (after) return after();
     if (atEnd) {
       const end = () => scrollTo({ top: document.documentElement.scrollHeight });
       end();
@@ -117,6 +122,114 @@
   // եթե բրաուզերի full screen-ից դուրս են գալիս Esc-ով, դուրս ենք գալիս նաև ռեժիմից
   document.addEventListener("fullscreenchange", () => {
     if (!document.fullscreenElement && full) setFull(false);
+  });
+
+  /* ---------- zoom: touchpad pinch, Ctrl + mouse wheel, two-finger touch (full screen mode) ----------
+     TXT/EPUB-ում փոխվում է տառի չափը, PDF-ում՝ մասշտաբը։ Մեծանում է կուրսորի/մատների կետի շուրջ։ */
+  const zoomTip = document.createElement("div");
+  zoomTip.id = "zoomTip";
+  document.body.append(zoomTip);
+  let zTipT = 0,
+    pdfZT = 0,
+    pendZoom = null,
+    pendAt = null;
+  const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+  function tip(t) {
+    zoomTip.textContent = t;
+    zoomTip.classList.add("show");
+    clearTimeout(zTipT);
+    zTipT = setTimeout(() => zoomTip.classList.remove("show"), 900);
+  }
+  // հիշում է, թե գրքի որ կետն է կուրսորի տակ, որ մեծացնելուց հետո այն նույն տեղում մնա
+  function anchor(cx, cy) {
+    const r = bookEl.getBoundingClientRect();
+    const fy = (cy - r.top) / r.height,
+      fx = (cx - r.left + bookEl.scrollLeft) / bookEl.scrollWidth;
+    return () => {
+      const r2 = bookEl.getBoundingClientRect();
+      scrollBy(0, r2.top + fy * r2.height - cy);
+      bookEl.scrollLeft = fx * bookEl.scrollWidth - (cx - r2.left);
+    };
+  }
+  function zoomBy(k, cx, cy) {
+    if (!R || !isFinite(k) || k === 1) return;
+    hide();
+    if (R.pdf) {
+      const from = pendZoom == null ? zoom : pendZoom;
+      const nz = clamp(from * k, ZMIN, ZMAX);
+      if (nz === from) return;
+      if (pendZoom == null) pendAt = anchor(cx, cy);
+      pendZoom = nz;
+      // մինչև նոր նկարելը՝ արագ «նախադիտում» CSS-ով
+      const pp = bookEl.querySelector(".pp");
+      if (pp) {
+        const r = pp.getBoundingClientRect(),
+          s = parseFloat(pp.dataset.s || 1);
+        pp.style.transformOrigin = `${(cx - r.left) / s}px ${(cy - r.top) / s}px`;
+        pp.dataset.s = pendZoom / zoom;
+        pp.style.transform = `scale(${pendZoom / zoom})`;
+      }
+      tip(Math.round(pendZoom * 100) + "%");
+      clearTimeout(pdfZT);
+      pdfZT = setTimeout(applyPdfZoom, 250);
+    } else {
+      const nfs = clamp(fs * k, FMIN, FMAX);
+      if (nfs === fs) return;
+      const keep = anchor(cx, cy);
+      fs = nfs;
+      document.documentElement.style.setProperty("--fs", fs + "px");
+      store.set("bt-fs", Math.round(fs * 10) / 10);
+      keep();
+      tip(Math.round((fs / 18) * 100) + "%");
+    }
+  }
+  function applyPdfZoom() {
+    if (pendZoom == null) return;
+    const keep = pendAt;
+    zoom = +pendZoom.toFixed(3);
+    pendZoom = null;
+    store.set("bt-zoom", zoom);
+    goTo(cur, null, false, keep);
+  }
+  // touchpad pinch-ը բրաուզերում գալիս է որպես Ctrl + wheel
+  addEventListener(
+    "wheel",
+    (e) => {
+      if (!e.ctrlKey || !full || !R || document.querySelector(".dlg.show")) return;
+      if (e.target.closest && e.target.closest("#side")) return;
+      e.preventDefault(); // թույլ չենք տալիս բրաուզերին մեծացնել ամբողջ էջը
+      const dy = e.deltaMode ? e.deltaY * 40 : e.deltaY;
+      zoomBy(Math.exp(-clamp(dy, -12, 12) * 0.01), e.clientX, e.clientY);
+    },
+    { passive: false },
+  );
+  // երկու մատով touch էկրանի վրա
+  let pinchD = 0;
+  const tDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  addEventListener(
+    "touchstart",
+    (e) => {
+      pinchD = full && e.touches.length === 2 ? tDist(e.touches) : 0;
+    },
+    { passive: true },
+  );
+  addEventListener(
+    "touchmove",
+    (e) => {
+      if (!pinchD || e.touches.length !== 2) return;
+      e.preventDefault();
+      const d = tDist(e.touches);
+      zoomBy(
+        d / pinchD,
+        (e.touches[0].clientX + e.touches[1].clientX) / 2,
+        (e.touches[0].clientY + e.touches[1].clientY) / 2,
+      );
+      pinchD = d;
+    },
+    { passive: false },
+  );
+  addEventListener("touchend", (e) => {
+    if (e.touches.length < 2) pinchD = 0;
   });
 
   /* ---------- side page list (full screen mode) ----------
@@ -301,11 +414,11 @@
   $("bigger").onclick = () => resize(1);
   function resize(d) {
     if (R && R.pdf) {
-      zoom = Math.max(0.5, Math.min(3, +(zoom + d * 0.15).toFixed(2)));
+      zoom = Math.max(ZMIN, Math.min(ZMAX, +(zoom + d * 0.15).toFixed(2)));
       store.set("bt-zoom", zoom);
       goTo(cur);
     } else {
-      fs = Math.max(13, Math.min(32, fs + d));
+      fs = Math.max(FMIN, Math.min(FMAX, Math.round(fs) + d));
       document.documentElement.style.setProperty("--fs", fs + "px");
       store.set("bt-fs", fs);
       hide();

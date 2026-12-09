@@ -1157,3 +1157,27 @@ body.full.side .pager {
     box-shadow: 20px 0 40px -20px rgb(0 0 0 / 0.4);
   }
 }
+
+/* ---------- zoom ---------- */
+body.full {
+  touch-action: pan-x pan-y; /* երկու մատով մեծացնելը մշակում է ծրագիրը, ոչ բրաուզերը */
+}
+#zoomTip {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 30;
+  padding: 10px 18px;
+  border-radius: 14px;
+  background: rgb(20 15 10 / 0.78);
+  color: #fff;
+  font: 600 18px/1 var(--ui);
+  pointer-events: none;
+  opacity: 0;
+  transform: translate(-50%, -50%) scale(0.92);
+  transition: opacity 0.2s, transform 0.2s;
+}
+#zoomTip.show {
+  opacity: 1;
+  transform: translate(-50%, -50%) scale(1);
+}
