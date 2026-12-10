@@ -1,4 +1,4 @@
-import { bookEl } from "./utils.js";
+import { $, bookEl, openDlg } from "./utils.js";
 import { state } from "./state.js";
 
 // show/hide-ը գալիս են popup.js-ից initWordPick()-ով (popup.js-ը ինքն է ներմուծում ctxOf-ը)
@@ -6,6 +6,34 @@ let ui = { show: () => {}, hide: () => {} };
 export function initWordPick(c) {
   ui = c;
 }
+
+/* ---------- արտաքին հղումներ գրքից ----------
+   Բոլոր արտաքին հղումները (EPUB-ի <a href="http…">, PDF-ի .lk և PDF-ի բովանդակության url-ները) անցնում են
+   այստեղով. նախ հարցնում ենք, ցույց տալով կայքի անունը։ Միայն http/https, միայն textContent։ */
+let extUrl = "";
+export function openExternal(href) {
+  let u;
+  try {
+    u = new URL(String(href || "").trim());
+  } catch (e) {
+    return;
+  }
+  if (!/^https?:$/.test(u.protocol)) return;
+  extUrl = u.href;
+  $("extHost").textContent = u.hostname;
+  $("extUrl").textContent = u.href;
+  openDlg("extDlg");
+  $("extOk").focus();
+}
+$("extOk").onclick = () => {
+  $("extDlg").classList.remove("show");
+  if (extUrl) window.open(extUrl, "_blank", "noopener,noreferrer");
+  extUrl = "";
+};
+const extHref = (a) => {
+  const h = a && a.getAttribute("href");
+  return h && /^\s*https?:/i.test(h) ? h : "";
+};
 
 /* ---------- clicking a word ---------- */
 // ՛ ՜ ՞ (U+055B, U+055C, U+055E) և soft hyphen (U+00AD) բառի ներսում են լինում. «ինչո՞ւ»-ն մեկ բառ է
@@ -119,6 +147,11 @@ bookEl.addEventListener("click", (e) => {
     state.R.goDest && state.R.goDest(JSON.parse(a.dataset.dest));
     return;
   }
+  if (extHref(a)) {
+    e.preventDefault(); // բրաուզերը ինքը չի բացում. նախ հաստատում
+    openExternal(extHref(a));
+    return;
+  }
   if (a && a.getAttribute("href") && a.getAttribute("href") !== "#") return;
   const sel = getSelection();
   if (sel && !sel.isCollapsed && sel.toString().trim() && bookEl.contains(sel.anchorNode)) {
@@ -150,6 +183,13 @@ bookEl.addEventListener("touchmove", () => clearTimeout(lpT), { passive: true })
 bookEl.addEventListener("touchend", (e) => {
   clearTimeout(lpT);
   if (lpDone) e.preventDefault(); // չբացել հղումը
+});
+// մկնիկի միջին կոճակը (նոր ներդիր) click չի առաջացնում. նույն հաստատումը
+bookEl.addEventListener("auxclick", (e) => {
+  const a = e.button === 1 && e.target.closest("a");
+  if (!extHref(a)) return;
+  e.preventDefault();
+  openExternal(extHref(a));
 });
 bookEl.addEventListener("contextmenu", (e) => {
   if (lpDone && e.target.closest("a")) e.preventDefault();

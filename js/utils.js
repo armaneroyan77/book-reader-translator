@@ -41,3 +41,7 @@ export function hash(t) {
 }
 
 export const openDlg = (id) => $(id).classList.add("show");
+/* Ծրագրի պատուհանները (.dlg) <body>-ի անմիջական զավակներն են (index.html)։ «body > »-ով փնտրում ենք միայն
+   դրանք, որ գրքի ներսի տարրը (նույնիսկ եթե ինչ-որ կերպ ստանա class="dlg show") երբեք չհամարվի բաց պատուհան */
+export const APP_DLG = "body > .dlg";
+export const openDialog = () => document.querySelector(APP_DLG + ".show");

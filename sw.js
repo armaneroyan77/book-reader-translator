@@ -3,7 +3,7 @@
    - css, js, fonts, vendor, icons. cache-first;
    - translate.googleapis.com և այլ արտաքին հասցեներ. SW-ն դրանց չի դիպչում (երբեք չեն քեշավորվում)։
    ԹԱՐՄԱՑՆԵԼԻՍ. փոխիր CACHE_VERSION-ը այստեղ ԵՎ index.html-ի <meta name="app-version">-ում։ */
-const CACHE_VERSION = "v2";
+const CACHE_VERSION = "v3";
 const CACHE = "bt-shell-" + CACHE_VERSION;
 
 // տեղադրման ժամանակ. այն, ինչ պետք է առաջին էջը ցույց տալու համար (~250 ԿԲ)։

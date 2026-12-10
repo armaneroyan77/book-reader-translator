@@ -15,13 +15,14 @@ export const MOCK_TR = "ՓՈՐՁ";
 /* Ցանցը թեստերում.
    - translate.googleapis.com → կեղծ պատասխան (sentences[0].trans = "ՓՈՐՁ"), առանց ինտերնետի;
    - մեր սերվերը (127.0.0.1:4173) → սովորական;
-   - մնացած ամեն ինչ (օր.՝ evil.epub-ի 127.0.0.1:8899-ը) → արգելված և գրանցված `external`-ում։ */
+   - մնացած ամեն ինչ (օր.՝ evil.epub-ի 127.0.0.1:8899-ը) → արգելված և գրանցված `external`-ում։
+   Route-ը context-ի վրա է, որ բռնի նաև ծրագրի բացած նոր պատուհանները (window.open)։ */
 export const test = base.extend({
   external: async ({}, use) => use([]),
   errors: async ({}, use) => use([]),
   page: async ({ page, external, errors, baseURL }, use) => {
     const own = new URL(baseURL).origin;
-    await page.route("**/*", (route) => {
+    await page.context().route("**/*", (route) => {
       const url = new URL(route.request().url());
       if (url.hostname === "translate.googleapis.com")
         return route.fulfill({

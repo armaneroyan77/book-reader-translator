@@ -1,7 +1,7 @@
 import { bookEl } from "../utils.js";
 import { state } from "../state.js";
 import { scopeCss } from "./epub-css.js";
-import { sanitizeBody } from "./epub-sanitize.js";
+import { sanitizeBody, bkClass } from "./epub-sanitize.js";
 
 // ctx = { goTo, status } — reader.js-ի ֆունկցիաները, որ շրջանաձև import չլինի
 /* ---------- EPUB: original HTML, CSS, images, links and contents ---------- */
@@ -199,10 +199,11 @@ export async function epubReader(f, name, ctx) {
     }
     for (const s of d.querySelectorAll("style")) css += await cssFrom(path, s.textContent);
     const body = d.querySelector("body") || d.documentElement;
-    // allow-list մաքրում, id-ների «bk-» նախածանց, հղումներ, նկարներ, style="" (տես epub-sanitize.js)
+    // allow-list մաքրում, id-ների և class-երի «bk-» նախածանց, հղումներ, նկարներ, style="" (տես epub-sanitize.js)
     await sanitizeBody(body, path, { blobUrl, resolve, resolveHref });
     const wrap = document.createElement("div");
-    wrap.className = "bk " + (body.getAttribute("class") || "");
+    // <body>-ի class-ը (body-ն ինքը sanitizeBody-ով չի անցնում, միայն նրա պարունակությունը)՝ նույնպես «bk-»-ով
+    wrap.className = ("bk " + bkClass(body.getAttribute("class"))).trim();
     for (const n of [...body.childNodes]) wrap.appendChild(document.importNode(n, true));
     const res = { css, wrap };
     chapters.set(path, res);

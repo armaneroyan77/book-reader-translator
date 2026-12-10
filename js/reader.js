@@ -1,4 +1,4 @@
-import { $, store, bookEl } from "./utils.js";
+import { $, store, bookEl, openDialog, APP_DLG } from "./utils.js";
 import { state } from "./state.js";
 import { hide, place, pop } from "./popup.js";
 import { buildSide, markSide, setFull, atBottom, atTop, canTurn, turn } from "./fullscreen.js";
@@ -65,7 +65,7 @@ export async function goTo(i, frag, atEnd, after) {
   $("pgTot").textContent = state.R.n;
   $("prev").disabled = i === 0;
   $("next").disabled = i >= state.R.n - 1;
-  document.querySelector("#rp i").style.width = (state.R.n > 1 ? ((i + 1) / state.R.n) * 100 : 100) + "%";
+  $("rp").querySelector("i").style.width = (state.R.n > 1 ? ((i + 1) / state.R.n) * 100 : 100) + "%";
   markSide();
   const my = ++state.job;
   try {
@@ -93,9 +93,9 @@ $("next").onclick = () => goTo(state.cur + 1);
 $("pgIn").onchange = () => goTo(Math.max(1, Math.min(state.R.n, +$("pgIn").value || 1)) - 1);
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
-    if (state.full && !document.querySelector(".dlg.show") && !pop.classList.contains("show")) setFull(false);
+    if (state.full && !openDialog() && !pop.classList.contains("show")) setFull(false);
     hide();
-    document.querySelectorAll(".dlg.show").forEach((d) => d.classList.remove("show"));
+    document.querySelectorAll(APP_DLG + ".show").forEach((d) => d.classList.remove("show"));
   }
   if (e.target.closest("textarea,input,select")) return;
   if (e.key === "ArrowRight") goTo(state.cur + 1);

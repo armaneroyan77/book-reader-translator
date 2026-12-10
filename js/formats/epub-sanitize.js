@@ -59,7 +59,16 @@ const MATH_ATTR = set(`
 // ատրիբուտներ, որոնք id-ներ են պարունակում (բացատով բաժանված)
 const IDREF_ATTR = ["aria-labelledby", "aria-describedby", "aria-controls", "aria-owns", "headers", "for"];
 
-const P = "bk-"; // գրքի id-ների նախածանցը
+const P = "bk-"; // գրքի id-ների և class-երի նախածանցը
+/* class="a b" → "bk-a bk-b". Առանց սրա գիրքը կարող էր օգտագործել ծրագրի դասերը (օր.՝ class="dlg show"-ը
+   դառնում էր «ծրագրի պատուհան»՝ ծրագրի CSS-ով և JS-ով)։ Գրքի CSS-ում .x → .bk-x (epub-css.js) */
+export const bkClass = (v) =>
+  String(v || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean)
+    .map((x) => P + x)
+    .join(" ");
 // բացատները, կառավարման նիշերը և U+FFFD-ն հանում ենք, որ «java\tscript:»-ը չանցնի
 const squash = (v) => String(v || "").replace(/[\u0000-\u0020\u007f-\u009f\ufffd]+/g, ""); // U+FFFD՝ HTML parser-ի «&#0;»-ից
 const hasScheme = (v) => /^[a-z][a-z0-9+.-]*:/i.test(v) || v.startsWith("//") || v.startsWith("\\\\");
@@ -173,8 +182,13 @@ export async function sanitizeBody(body, path, res) {
       }
     }
 
-    // 3. id-ները «bk-» նախածանցով, որ չբախվեն ծրագրի id-ների հետ, և նրանց հղումները
+    // 3. id-ները և class-երը «bk-» նախածանցով, որ չբախվեն ծրագրի id-ների/դասերի հետ, և id-ների հղումները
     if (el.id) el.id = P + el.id;
+    if (el.hasAttribute("class")) {
+      const c = bkClass(el.getAttribute("class")); // getAttribute՝ SVG-ում էլ (className-ը այնտեղ օբյեկտ է)
+      if (c) el.setAttribute("class", c);
+      else el.removeAttribute("class");
+    }
     for (const n of IDREF_ATTR)
       if (el.hasAttribute(n))
         el.setAttribute(n, el.getAttribute(n).trim().split(/\s+/).map((x) => P + x).join(" "));

@@ -148,6 +148,21 @@ textarea:focus {
 .empty {
   color: var(--mute);
 }
+/* արտաքին հղման հաստատում. կայքի անունը մեծ, ամբողջ հասցեն փոքր */
+.sheet.ext {
+  width: min(440px, 100%);
+}
+.ext .host {
+  margin: 0 0 6px;
+  font: 600 22px/1.3 var(--ui);
+  overflow-wrap: anywhere;
+}
+.ext .url {
+  margin: 0;
+  font-size: 13px;
+  color: var(--mute);
+  overflow-wrap: anywhere;
+}
 .end {
   display: flex;
   gap: 8px;

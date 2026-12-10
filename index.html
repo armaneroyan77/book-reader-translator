@@ -11,7 +11,7 @@
     />
     <meta name="theme-color" content="#efe8dc" />
     <!-- նույնը, ինչ sw.js-ի CACHE_VERSION-ը. թարմացնելիս փոխիր երկուսն էլ -->
-    <meta name="app-version" content="v2" />
+    <meta name="app-version" content="v3" />
     <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -220,6 +220,16 @@
         <div class="end">
           <button class="btn" id="exportCsv"><svg><use href="#i-ext" /></svg><span>Արտահանել Anki/CSV</span></button>
           <button class="btn" id="copyList"><svg><use href="#i-copy" /></svg><span>Պատճենել ցուցակը</span></button>
+        </div>
+      </div>
+    </div>
+    <div class="dlg" id="extDlg">
+      <div class="sheet ext">
+        <div class="shead"><h3>Բացե՞լ արտաքին կայքը</h3><button class="ib" data-close aria-label="Փակել"><svg><use href="#i-x" /></svg></button></div>
+        <p class="host" id="extHost"></p>
+        <p class="url" id="extUrl"></p>
+        <div class="end">
+          <button class="btn" data-close>Չեղարկել</button><button class="btn pri" id="extOk">Բացել</button>
         </div>
       </div>
     </div>

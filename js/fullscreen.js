@@ -1,4 +1,4 @@
-import { $, esc, store } from "./utils.js";
+import { $, esc, store, openDialog, APP_DLG } from "./utils.js";
 import { state } from "./state.js";
 import { hide } from "./popup.js";
 
@@ -139,7 +139,7 @@ export const atBottom = () => scrollY + innerHeight >= document.documentElement.
 export const atTop = () => scrollY <= 4;
 const busy = () =>
   !state.R ||
-  !state.full || document.querySelector(".dlg.show") || $("drop").classList.contains("show");
+  !state.full || openDialog() || $("drop").classList.contains("show");
 export const canTurn = (d) => !busy() && state.cur + d >= 0 && state.cur + d < state.R.n && Date.now() > coolUntil;
 function showPull() {
   const d = Math.sign(pull),
@@ -174,7 +174,7 @@ addEventListener(
   "wheel",
   (e) => {
     if (e.ctrlKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) return;
-    if (e.target.closest && e.target.closest("#pop, .dlg, pre, table, textarea, #side")) return;
+    if (e.target.closest && e.target.closest(`#pop, ${APP_DLG}, pre, table, textarea, #side`)) return;
     const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
     addPull(dy);
     clearTimeout(pullTimer);
@@ -186,7 +186,7 @@ let ty = null;
 addEventListener(
   "touchstart",
   (e) => {
-    ty = e.touches.length === 1 && !e.target.closest("#pop, .dlg, #side") ? e.touches[0].clientY : null;
+    ty = e.touches.length === 1 && !e.target.closest(`#pop, ${APP_DLG}, #side`) ? e.touches[0].clientY : null;
     pull = 0;
   },
   { passive: true },

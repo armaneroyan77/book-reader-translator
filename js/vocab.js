@@ -66,7 +66,13 @@ $("copyList").onclick = async () => {
 };
 // CSV Anki-ի և Excel-ի համար. UTF-8 BOM-ով, որ Excel-ը հայերենը ճիշտ ցույց տա
 $("exportCsv").onclick = () => {
-  const cell = (v) => '"' + String(v || "").replace(/"/g, '""').replace(/[\r\n]+/g, " ") + '"';
+  /* Formula injection. տեքստը գալիս է գրքից (անվստահելի), և Excel-ը/LibreOffice-ը «=…», «+…», «-…», «@…»-ով սկսվող
+     բջիջը կաշխատեցնի որպես բանաձև։ Այդպիսի արժեքին (սկզբի բացատներից հետո) ավելացնում ենք «'»՝ տեքստ է */
+  const cell = (v) => {
+    let t = String(v || "").replace(/[\r\n]+/g, " ");
+    if (/^\s*[=+\-@\t\r]/.test(t)) t = "'" + t;
+    return '"' + t.replace(/"/g, '""') + '"';
+  };
   const rows = words.map((x) => [x.w, x.tr, x.ctx, x.book].map(cell).join(";"));
   const blob = new Blob(["\ufeff" + rows.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const a = document.createElement("a");

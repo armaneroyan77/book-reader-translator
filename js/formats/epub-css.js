@@ -49,6 +49,30 @@ function afterFirst(s) {
   return s.slice(i).trim()[0] || "";
 }
 const unq = (f) => f.trim().replace(/^(['"])(.*)\1$/, "$2");
+/* .x → .bk-x (գրքի class-երը sanitizeBody-ում «bk-» են ստանում)։ Չենք դիպչում "…"/'…' տողերին և [ատրիբուտների]
+   ներսին (օր.՝ a[href$=".pdf"]), իսկ :is()/:not()/:where()/:has()-ի ներսը մշակվում է սովորականի պես */
+function bkClasses(s) {
+  let out = "",
+    q = "",
+    br = 0;
+  for (let i = 0; i < s.length; i++) {
+    const c = s[i];
+    if (c === "\\") {
+      out += c + (s[++i] ?? ""); // escape (օր.՝ .a\.b-ի «\.»-ը class-ի մաս է, ոչ նոր class)
+      continue;
+    }
+    if (q) q = c === q ? "" : q;
+    else if (c === '"' || c === "'") q = c;
+    else if (c === "[") br++;
+    else if (c === "]") br--;
+    else if (c === "." && !br && /[-_a-zA-Z\u0080-\uffff\\]/.test(s[i + 1] || "")) {
+      out += ".bk-";
+      continue;
+    }
+    out += c;
+  }
+  return out;
+}
 export function scopeCss(css) {
   css = css.replace(/@import[^;]+;|@charset[^;]+;/gi, "");
   let sh;
@@ -67,7 +91,8 @@ export function scopeCss(css) {
           .replace(/^:root\b\s*/i, "");
         // :has(...) ծրագրի id-ի անունով (օր.՝ :has(#pop)) — ջնջում ենք
         if (/:has\(/i.test(x) && appIds.length && appIdRe.test(x)) return null;
-        // գրքի id-ները հիմա «bk-» նախածանցով են
+        // գրքի id-ները և class-երը հիմա «bk-» նախածանցով են (.bk scope-ը ավելանում է ներքևում, այն չի փոխվում)
+        x = bkClasses(x);
         x = x.replace(/#(-?[_a-zA-Z -￿][\w -￿-]*)/g, "#bk-$1");
         if (!x) return ".bk";
         // «~ x», «+ x», «> x» (օր.՝ «html ~ #pop»-ից). կարող են նշել .bk-ից դուրս տարրեր

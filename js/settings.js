@@ -1,4 +1,4 @@
-import { $, store, bookEl } from "./utils.js";
+import { $, store, bookEl, openDialog, APP_DLG } from "./utils.js";
 import { state, FMIN, FMAX, ZMIN, ZMAX } from "./state.js";
 import { hide } from "./popup.js";
 import { wordAt } from "./word-pick.js";
@@ -48,10 +48,10 @@ let zTipT = 0,
   pendAt = null;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 // ժեստը մեր՞ն է. el-ը այն էլեմենտն է, որի վրա սկսվել է (wheel-ի կամ մատի target-ը)
-const NOT_BOOK = "#side, #pop, .dlg, header";
+const NOT_BOOK = `#side, #pop, ${APP_DLG}, header`;
 const zoomHere = (el) =>
   !!state.R &&
-  !document.querySelector(".dlg.show") &&
+  !openDialog() &&
   !(el && el.closest && el.closest(NOT_BOOK)) &&
   (state.full || (el instanceof Node && bookEl.contains(el)));
 function tip(t) {

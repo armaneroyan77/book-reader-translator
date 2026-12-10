@@ -1,5 +1,6 @@
 import { bookEl } from "../utils.js";
 import { state } from "../state.js";
+import { openExternal } from "../word-pick.js";
 
 // ctx = { goTo, status } — reader.js-ի ֆունկցիաները, որ շրջանաձև import չլինի
 /* ---------- PDF: the real page picture + invisible text layer for clicking ---------- */
@@ -137,11 +138,8 @@ export async function pdfReader(f, name, ctx) {
       (a || []).map((o) => ({
         t: o.title,
         kids: walk(o.items),
-        // միայն http/https հղումներ, և առանց window.opener-ի ու referrer-ի
-        go: () =>
-          o.url
-            ? /^https?:\/\//i.test(String(o.url).trim()) && window.open(o.url, "_blank", "noopener,noreferrer")
-            : goDest(o.dest),
+        // արտաքին url՝ հաստատումով (word-pick.js openExternal. միայն http/https, noopener, noreferrer)
+        go: () => (o.url ? openExternal(o.url) : goDest(o.dest)),
       }));
     toc = walk(ol);
   } catch (e) {}

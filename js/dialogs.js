@@ -1,12 +1,12 @@
-import { $, esc, hash, openDlg } from "./utils.js";
+import { $, esc, hash, openDlg, APP_DLG } from "./utils.js";
 import { state } from "./state.js";
 import { open } from "./reader.js";
 
 /* ---------- dialogs ---------- */
 document
   .querySelectorAll("[data-close]")
-  .forEach((b) => (b.onclick = () => b.closest(".dlg").classList.remove("show")));
-document.querySelectorAll(".dlg").forEach(
+  .forEach((b) => (b.onclick = () => b.closest(APP_DLG).classList.remove("show")));
+document.querySelectorAll(APP_DLG).forEach(
   (d) =>
     (d.onclick = (e) => {
       if (e.target === d) d.classList.remove("show");
