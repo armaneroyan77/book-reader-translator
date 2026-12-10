@@ -144,7 +144,9 @@
 
   /* --- page: edge to edge --- */
   main {
-    padding: 12px 0 24px;
+    /* ներքևում՝ safe area-ն էլ. pager-ը (sticky, bottom՝ 12px + safe area) այլապես ամենաներքևում
+       վեր է բարձրանում և ծածկում hint-երը (iPhone-ի home indicator) */
+    padding: 12px 0 calc(24px + env(safe-area-inset-bottom));
   }
   #load,
   .hint,
@@ -254,6 +256,7 @@
   /* --- full screen mode --- */
   body.full main {
     padding-top: calc(64px + env(safe-area-inset-top));
+    padding-bottom: calc(24px + env(safe-area-inset-bottom)); /* նույնը, ինչ վերևում */
   }
   body.full #sideBtn,
   body.full #exitFull {
