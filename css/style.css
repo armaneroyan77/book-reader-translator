@@ -64,6 +64,17 @@ body {
   overflow-x: clip;
   -webkit-font-smoothing: antialiased;
   transition: background-color 0.25s, color 0.25s;
+  /* նշումը (selection) չտարածվի header-ի, pager-ի, կողային ցուցակի վրա. նշվում է միայն գիրքը */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.book,
+#pop,
+.dlg,
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
 }
 button,
 select,
@@ -487,6 +498,19 @@ main {
 }
 .textLayer .markedContent {
   display: contents;
+}
+/* pdf.js viewer-ի նման. span-երի արանքում նշելիս նշումը չի թռչում շերտի սկիզբ/վերջ */
+.textLayer .endOfContent {
+  display: block;
+  position: absolute;
+  inset: 100% 0 0;
+  z-index: 0;
+  cursor: default;
+  -webkit-user-select: none;
+  user-select: none;
+}
+.textLayer.selecting .endOfContent {
+  top: 0;
 }
 .textLayer ::selection {
   background: rgb(224 118 47/0.35);

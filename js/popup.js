@@ -45,8 +45,11 @@ export function place(r) {
     y = a.top + scrollY - 8 - Math.min(pop.offsetHeight || 220, 300);
   pop.style.left = x + "px";
   pop.style.top = y + "px";
-  // հեռախոսում քարտը ներքևում է. ոլորում ենք, որ բառը չմնա նրա տակ
-  if (phone.matches && pop.classList.contains("show")) {
+  // հեռախոսում քարտը ներքևում է. ոլորում ենք, որ բառը չմնա նրա տակ։
+  // Բայց ոչ մատով նշված տեքստի դեպքում. ոլորումը էջը կշարժեր մատի տակ և կմեծացներ նշումը
+  const sel = getSelection();
+  const selecting = sel && !sel.isCollapsed;
+  if (phone.matches && !selecting && pop.classList.contains("show")) {
     const lim = innerHeight - pop.offsetHeight - 16;
     if (b.bottom > lim) scrollBy({ top: b.bottom - lim, behavior: "smooth" });
   }

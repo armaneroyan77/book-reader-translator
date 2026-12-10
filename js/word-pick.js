@@ -154,24 +154,36 @@ bookEl.addEventListener("touchend", (e) => {
 bookEl.addEventListener("contextmenu", (e) => {
   if (lpDone && e.target.closest("a")) e.preventDefault();
 });
-/* հեռախոսում նշելը (selection) click չի առաջացնում. լսում ենք selectionchange-ը */
+/* հեռախոսում նշելը (selection) click չի առաջացնում. լսում ենք selectionchange-ը։
+   Քարտը բացում ենք միայն երբ մատը բարձրացված է, և նշումը ~700 մվ չի փոխվել,
+   այլապես այն բացվում էր նշիչները (handles) քաշելու ընթացքում */
 let lastPtr = "mouse",
   selT = 0,
-  selShown = "";
+  selShown = "",
+  fingers = 0;
 addEventListener("pointerdown", (e) => (lastPtr = e.pointerType), true);
+const onTouch = (e) => {
+  fingers = e.touches.length;
+  clearTimeout(selT);
+  if (!fingers && lastPtr !== "mouse") selT = setTimeout(selDone, 700);
+};
+addEventListener("touchstart", onTouch, { capture: true, passive: true });
+addEventListener("touchend", onTouch, { capture: true, passive: true });
+addEventListener("touchcancel", onTouch, { capture: true, passive: true });
 document.addEventListener("selectionchange", () => {
   clearTimeout(selT);
   if (lastPtr === "mouse") return; // մկնիկի դեպքում click-ն արդեն աշխատում է
-  selT = setTimeout(() => {
-    const sel = getSelection();
-    if (!sel || sel.isCollapsed || !sel.rangeCount) return (selShown = "");
-    const text = sel.toString().replace(/\s+/g, " ").trim().slice(0, 300);
-    if (!text || text === selShown || !bookEl.contains(sel.anchorNode) || !bookEl.contains(sel.focusNode)) return;
-    selShown = text;
-    const r = sel.getRangeAt(0).cloneRange();
-    ui.show(text, r, !/^\S+$/.test(text));
-  }, 400);
+  if (!fingers) selT = setTimeout(selDone, 700); // մատը դեռ էկրանին է՝ սպասում ենք touchend-ին
 });
+function selDone() {
+  const sel = getSelection();
+  if (!sel || sel.isCollapsed || !sel.rangeCount) return (selShown = "");
+  const text = sel.toString().replace(/\s+/g, " ").trim().slice(0, 300);
+  if (!text || text === selShown || !bookEl.contains(sel.anchorNode) || !bookEl.contains(sel.focusNode)) return;
+  selShown = text;
+  const r = sel.getRangeAt(0).cloneRange();
+  ui.show(text, r, !/^\S+$/.test(text));
+}
 
 export function ctxOf(r) {
   const n = r.startContainer;

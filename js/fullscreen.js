@@ -195,6 +195,12 @@ addEventListener(
   "touchmove",
   (e) => {
     if (ty == null) return;
+    // տեքստ նշելիս մատի շարժումը էջ շրջելու ժեստ չէ
+    const sel = getSelection();
+    if (sel && !sel.isCollapsed) {
+      ty = e.touches[0].clientY;
+      return resetPull();
+    }
     const y = e.touches[0].clientY,
       dy = (ty - y) * 2.2;
     ty = y;

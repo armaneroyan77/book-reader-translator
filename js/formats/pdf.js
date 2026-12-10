@@ -39,6 +39,68 @@ async function pdfLib() {
   }
   return (window.__pdf = lib);
 }
+/* ---------- նշել (selection) PDF-ի տեքստային շերտում ----------
+   pdf.js-ի TextLayerBuilder #enableGlobalSelectionListener-ի պատճենը։ span-երը absolute են, և երբ
+   սլաքը դրանց արանքում է, բրաուզերը նշումը ձգում է մինչև .textLayer-ի սկիզբ/վերջ։ .endOfContent-ը
+   (z-index 0, ամբողջ շերտով «selecting»-ի ժամանակ) բռնում է այդ կետերը, իսկ Chrome-ում այն ամեն
+   selectionchange-ին տեղափոխում ենք նշման ծայրի (focus) span-ի կողքը, որ նշումը մնա տեղում։ */
+const endOf = (tl) => tl.querySelector(".endOfContent");
+function resetSel(tl) {
+  const end = endOf(tl);
+  if (end) {
+    tl.append(end);
+    end.style.width = "";
+    end.style.height = "";
+  }
+  tl.classList.remove("selecting");
+}
+const layers = () => document.querySelectorAll("#book .textLayer");
+const resetAll = () => layers().forEach(resetSel);
+let ptrDown = false,
+  isFirefox = null,
+  prevRange = null;
+document.addEventListener("pointerdown", () => (ptrDown = true));
+document.addEventListener("pointerup", () => ((ptrDown = false), resetAll()));
+document.addEventListener("pointercancel", () => ((ptrDown = false), resetAll()));
+addEventListener("blur", () => ((ptrDown = false), resetAll()));
+document.addEventListener("keyup", () => !ptrDown && resetAll());
+document.addEventListener("selectionchange", () => {
+  const sel = document.getSelection();
+  const all = [...layers()];
+  if (!all.length) return;
+  if (!sel.rangeCount) return all.forEach(resetSel);
+  const active = new Set();
+  for (let k = 0; k < sel.rangeCount; k++) {
+    const r = sel.getRangeAt(k);
+    for (const tl of all) if (r.intersectsNode(tl)) active.add(tl);
+  }
+  for (const tl of all) active.has(tl) ? tl.classList.add("selecting") : resetSel(tl);
+  // Firefox-ին սա պետք չէ (pdf.js-ն էլ այնտեղ չի անում)
+  isFirefox ??= getComputedStyle(all[0]).getPropertyValue("-moz-user-select") === "none";
+  if (isFirefox) return;
+  const range = sel.getRangeAt(0);
+  const modifyStart =
+    prevRange &&
+    (range.compareBoundaryPoints(Range.END_TO_END, prevRange) === 0 ||
+      range.compareBoundaryPoints(Range.START_TO_END, prevRange) === 0);
+  let anchor = modifyStart ? range.startContainer : range.endContainer;
+  if (anchor.nodeType === Node.TEXT_NODE) anchor = anchor.parentNode;
+  if (!modifyStart && range.endOffset === 0) {
+    do {
+      while (anchor && !anchor.previousSibling) anchor = anchor.parentNode;
+      if (!anchor) break;
+      anchor = anchor.previousSibling;
+    } while (!anchor.childNodes.length);
+  }
+  const tl = anchor && anchor.parentElement && anchor.parentElement.closest(".textLayer");
+  const end = tl && endOf(tl);
+  if (end && end !== anchor) {
+    end.style.width = tl.style.width;
+    end.style.height = tl.style.height;
+    anchor.parentElement.insertBefore(end, modifyStart ? anchor : anchor.nextSibling);
+  }
+  prevRange = range.cloneRange();
+});
 let pdfTask = null;
 export async function pdfReader(f, name, ctx) {
   ctx.status("Բեռնում եմ PDF գրադարանը …");
@@ -203,6 +265,11 @@ export async function pdfReader(f, name, ctx) {
         if (++noText > 3) ctx.status("Այս PDF-ը սկանավորված է․ բառերը սեղմելի չեն");
       } else ctx.status("");
       await new window.__pdf.TextLayer({ textContentSource: tc, container: tl, viewport: vp }).render();
+      // endOfContent՝ ինչպես pdf.js-ի viewer-ում (TextLayerBuilder), որ span-երի արանքում նշելը չթռչի
+      const end = document.createElement("div");
+      end.className = "endOfContent";
+      tl.append(end);
+      tl.addEventListener("pointerdown", () => tl.classList.add("selecting"));
       try {
         for (const a of await page.getAnnotations()) {
           if (a.subtype !== "Link") continue;
