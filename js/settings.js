@@ -1,6 +1,7 @@
 import { $, store, bookEl } from "./utils.js";
 import { state, FMIN, FMAX, ZMIN, ZMAX } from "./state.js";
 import { hide } from "./popup.js";
+import { wordAt } from "./word-pick.js";
 import { goTo } from "./reader.js";
 
 document.documentElement.style.setProperty("--fs", state.fs + "px");
@@ -34,8 +35,10 @@ $("nightBtn").onclick = () => setNight(!state.night);
 setNight(state.night);
 
 
-/* ---------- zoom: touchpad pinch, Ctrl + mouse wheel, two-finger touch (full screen mode) ----------
-   TXT/EPUB-ում փոխվում է տառի չափը, PDF-ում՝ մասշտաբը։ Մեծանում է կուրսորի/մատների կետի շուրջ։ */
+/* ---------- zoom: touchpad pinch, Ctrl + mouse wheel, two-finger touch ----------
+   TXT/EPUB-ում փոխվում է տառի չափը, PDF-ում՝ մասշտաբը։ Մեծանում է կուրսորի/մատների կետի շուրջ։
+   Ամբողջ էկրանում՝ ամենուր (բացի կողային ցուցակից), սովորական ռեժիմում՝ միայն գրքի (#book) վրա.
+   toolbar-ի, քարտի, պատուհանների վրա բրաուզերը մեծացնում է էջը, ինչպես առաջ։ */
 const zoomTip = document.createElement("div");
 zoomTip.id = "zoomTip";
 document.body.append(zoomTip);
@@ -44,6 +47,13 @@ let zTipT = 0,
   pendZoom = null,
   pendAt = null;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// ժեստը մեր՞ն է. el-ը այն էլեմենտն է, որի վրա սկսվել է (wheel-ի կամ մատի target-ը)
+const NOT_BOOK = "#side, #pop, .dlg, header";
+const zoomHere = (el) =>
+  !!state.R &&
+  !document.querySelector(".dlg.show") &&
+  !(el && el.closest && el.closest(NOT_BOOK)) &&
+  (state.full || (el instanceof Node && bookEl.contains(el)));
 function tip(t) {
   zoomTip.textContent = t;
   zoomTip.classList.add("show");
@@ -105,8 +115,7 @@ function applyPdfZoom() {
 addEventListener(
   "wheel",
   (e) => {
-    if (!e.ctrlKey || !state.full || !state.R || document.querySelector(".dlg.show")) return;
-    if (e.target.closest && e.target.closest("#side")) return;
+    if (!e.ctrlKey || !zoomHere(e.target)) return;
     e.preventDefault(); // թույլ չենք տալիս բրաուզերին մեծացնել ամբողջ էջը
     const dy = e.deltaMode ? e.deltaY * 40 : e.deltaY;
     zoomBy(Math.exp(-clamp(dy, -12, 12) * 0.01), e.clientX, e.clientY);
@@ -119,7 +128,8 @@ const tDist = (t) => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1]
 addEventListener(
   "touchstart",
   (e) => {
-    pinchD = state.full && e.touches.length === 2 ? tDist(e.touches) : 0;
+    // երկու մատն էլ պետք է լինեն գրքի վրա (ամբողջ էկրանում՝ ոչ կողային ցուցակի վրա)
+    pinchD = e.touches.length === 2 && [...e.touches].every((t) => zoomHere(t.target)) ? tDist(e.touches) : 0;
   },
   { passive: true },
 );
@@ -140,4 +150,34 @@ addEventListener(
 );
 addEventListener("touchend", (e) => {
   if (e.touches.length < 2) pinchD = 0;
+});
+/* «Ըստ լայնության». PDF-ում կրկնակի հպում (կամ կրկնակի սեղմում) էջի դատարկ տեղում → մասշտաբը 100%։
+   Բառի վրա կրկնակի հպումը չի հաշվվում (այն թարգմանում է), հղումների վրա՝ նույնպես */
+let lastTap = null;
+export function fitWidth(cx, cy) {
+  if (!state.R || !state.R.pdf || (state.zoom === 1 && pendZoom == null)) return;
+  clearTimeout(pdfZT);
+  pendAt = anchor(cx, cy);
+  pendZoom = 1;
+  tip("100%");
+  applyPdfZoom();
+}
+const emptyAt = (x, y) => {
+  bookEl.classList.add("nolk");
+  const word = wordAt(x, y);
+  bookEl.classList.remove("nolk");
+  return !word;
+};
+// մկնիկով կրկնակի սեղմումը դատարկ տեղում բրաուզերը կնշեր մոտակա տառը. դա արգելում ենք
+bookEl.addEventListener("mousedown", (e) => {
+  if (e.detail > 1 && state.R && state.R.pdf && !e.target.closest("a") && emptyAt(e.clientX, e.clientY)) e.preventDefault();
+});
+bookEl.addEventListener("click", (e) => {
+  if (!state.R || !state.R.pdf || e.target.closest("a") || !getSelection().isCollapsed) return (lastTap = null);
+  if (!emptyAt(e.clientX, e.clientY)) return (lastTap = null);
+  const t = { x: e.clientX, y: e.clientY, at: e.timeStamp };
+  if (lastTap && t.at - lastTap.at < 350 && Math.hypot(t.x - lastTap.x, t.y - lastTap.y) < 30) {
+    lastTap = null;
+    fitWidth(t.x, t.y);
+  } else lastTap = t;
 });

@@ -1,4 +1,4 @@
-import { $, esc, store, norm, clean } from "./utils.js";
+import { $, esc, store, norm, clean, bookEl } from "./utils.js";
 import { state } from "./state.js";
 import { gCode, google, claudeTr, hasClaude } from "./translate.js";
 import { ctxOf } from "./word-pick.js";
@@ -23,7 +23,7 @@ export function hide() {
   if (ctrl) ctrl.abort();
 }
 $("popX").onclick = hide;
-export function place(r) {
+export function place(r, noScroll) {
   const rs = [...r.getClientRects()];
   if (!rs.length) return;
   const a = rs[0],
@@ -37,6 +37,9 @@ export function place(r) {
     width: right - a.left + "px",
     height: a.height + "px",
   });
+  // բառը հորիզոնական ոլորումով դուրս է եկել գրքի տեսանելի մասից
+  const bk = bookEl.getBoundingClientRect();
+  if (right < bk.left || a.left > bk.right) hl.style.display = "none";
   const pw = Math.min(350, innerWidth - 20);
   let x = b.left + scrollX + b.width / 2 - pw / 2;
   x = Math.max(10 + scrollX, Math.min(x, scrollX + innerWidth - pw - 10));
@@ -49,12 +52,16 @@ export function place(r) {
   // Բայց ոչ մատով նշված տեքստի դեպքում. ոլորումը էջը կշարժեր մատի տակ և կմեծացներ նշումը
   const sel = getSelection();
   const selecting = sel && !sel.isCollapsed;
-  if (phone.matches && !selecting && pop.classList.contains("show")) {
+  if (phone.matches && !selecting && !noScroll && pop.classList.contains("show")) {
     const lim = innerHeight - pop.offsetHeight - 16;
     if (b.bottom > lim) scrollBy({ top: b.bottom - lim, behavior: "smooth" });
   }
 }
 const phone = matchMedia("(max-width: 600px)");
+// մեծացված PDF-ը #book-ի ներսում ոլորվում է հորիզոնական. ընդգծումը և քարտը տանում ենք բառի հետ
+bookEl.addEventListener("scroll", () => state.curRange && pop.classList.contains("show") && place(state.curRange, true), {
+  passive: true,
+});
 // Google-ի թարգմանությունների մշտական քեշը՝ trcache.js (IndexedDB, LRU 2000)
 export async function show(text, r, phrase) {
   hide();

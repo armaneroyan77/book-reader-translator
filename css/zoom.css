@@ -1,6 +1,7 @@
 /* ---------- zoom ---------- */
-body.full {
-  touch-action: pan-x pan-y; /* երկու մատով մեծացնելը մշակում է ծրագիրը, ոչ բրաուզերը */
+body.full,
+#book {
+  touch-action: pan-x pan-y; /* երկու մատով մեծացնելը մշակում է ծրագիրը, ոչ բրաուզերը (սովորական ռեժիմում՝ գրքի վրա) */
 }
 #zoomTip {
   position: fixed;
