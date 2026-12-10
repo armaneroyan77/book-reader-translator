@@ -7,8 +7,9 @@
 - **Թարգմանություն սեղմելով.** սեղմիր բառի վրա կամ նշիր արտահայտություն (հեռախոսում նշելն էլ է աշխատում)։
   Հայերեն բառերը ՛ ՜ ՞ նշաններով («ինչո՞ւ», «Ահա՛», «վա՜յ») և soft hyphen-ով բառերը չեն բաժանվում։
   Հղման ներսի բառը՝ `Alt` + սեղմում (հեռախոսում՝ երկար սեղմում)։
-- **Թարգմանությունների քեշ.** Google-ի պատասխանները պահվում են `localStorage`-ում (`bt-tr:<լեզու>:<բառ>`,
-  առավելագույնը ~2000), նույն բառը երկրորդ անգամ թարգմանվում է առանց ինտերնետի։
+- **Թարգմանությունների քեշ.** Google-ի պատասխանները պահվում են IndexedDB-ում (առավելագույնը 2000, ամենահները
+  ջնջվում են՝ LRU), նույն բառը երկրորդ անգամ թարգմանվում է առանց ինտերնետի։ Հին `localStorage`-ի քեշը
+  (`bt-tr:*`) տեղափոխվում է ավտոմատ։
 - **Իմ բառերը.** պահվում են բառի բնօրինակ ձևը, թարգմանությունը, նախադասությունը և գրքի անունը։
   «Արտահանել Anki/CSV» կոճակը ներբեռնում է `word;translation;sentence;book` CSV (UTF-8 BOM-ով, Excel-ի համար)։
 - **Վերջին գրքերը.** բացված ֆայլերը պահվում են բրաուզերի IndexedDB-ում (մինչև 30 գիրք) և երևում են
@@ -35,14 +36,21 @@ python -m http.server 8000
 
 > `index.html`-ը ուղղակի կրկնակի սեղմելով (file://) բացելը չի աշխատի. ES մոդուլները (`<script type="module">`)
 > բրաուզերը բեռնում է միայն սերվերից (Live Server կամ `python -m http.server`)։
-> JSZip-ը և pdf.js-ը `vendor/` պանակում են, ինտերնետ պետք է միայն թարգմանության և Google Fonts տառատեսակների համար։
+> JSZip-ը, pdf.js-ը և տառատեսակները ծրագրի մեջ են (`vendor/`, `fonts/`), ինտերնետ պետք է միայն թարգմանության համար։
+> Առաջին բացումից հետո ծրագիրը աշխատում է նաև առանց ինտերնետի (service worker), և հեռախոսում կարելի է
+> այն «տեղադրել» գլխավոր էկրանին (`manifest.json`)։
 
 ## Ֆայլերի կառուցվածքը
 
 ```
 book-reader/
 ├── index.html            էջի կառուցվածքը (կոճակներ, պատուհաններ)
+├── sw.js                 service worker. ծրագիրը քեշից (CACHE_VERSION), առանց ինտերնետի
+├── manifest.json         «տեղադրել» հեռախոսում (անուն, պատկերակներ, standalone)
+├── icons/                ծրագրի պատկերակներ
+├── fonts/                Literata, Noto Sans Armenian, Noto Sans (woff2, OFL)
 ├── css/style.css         ամբողջ ձևավորումը
+├── css/fonts.css         @font-face՝ fonts/-ի ֆայլերի համար
 ├── js/                   տրամաբանությունը՝ ES մոդուլներով (առանց build-ի)
 │   ├── main.js           մուտքի կետ. միացնում է մոդուլները, բացում է օրինակ գիրքը
 │   ├── utils.js          $, esc, store, bookEl, status, bar, norm, clean, hash, openDlg
@@ -51,15 +59,17 @@ book-reader/
 │   ├── fullscreen.js     ամբողջ էկրան, կողային էջերի ցուցակ, thumbnails, էջի փոխում ոլորելով
 │   ├── settings.js       տառի չափ, PDF zoom (A−/A+ և pinch), գիշերային ռեժիմ
 │   ├── files.js          ֆայլի ընտրություն, drag-and-drop, openFile(), alertBox()
-│   ├── library.js        «Վերջին գրքերը»՝ IndexedDB
+│   ├── library.js        «Վերջին գրքերը»՝ IndexedDB (ցուցակը՝ «meta», ֆայլը՝ «files» միայն բացելիս)
+│   ├── idb.js            IndexedDB «bt-lib» v2. meta, files, tr պահոցներ և v1-ից տեղափոխում
+│   ├── trcache.js        թարգմանությունների քեշ (IndexedDB, LRU 2000)
 │   ├── dialogs.js        տեքստի տեղադրում, բովանդակություն
 │   ├── menu.js           հեռախոսի «⋯» մենյու
 │   ├── word-pick.js      wordAt(), ctxOf(), սեղմում գրքի վրա, երկար սեղմում, selectionchange
-│   ├── popup.js          թարգմանության պատուհան՝ show(), hide(), place(), fill(), թարգմանությունների քեշ
+│   ├── popup.js          թարգմանության պատուհան՝ show(), hide(), place(), fill()
 │   ├── translate.js      google(), claudeTr(), gCode, posHy
 │   ├── vocab.js          «Իմ բառերը», CSV արտահանում
 │   ├── sample.js         օրինակ գրքի HTML-ը
-│   └── formats/
+│   └── formats/          բեռնվում են միայն այդ տեսակի ֆայլը բացելիս (import())
 │       ├── txt.js        readTxt(), txtReader()
 │       ├── epub.js       epubReader() — zip, OPF/spine, nav/ncx, նկարներ, մաքրում, id-ների «bk-» նախածանց
 │       ├── epub-sanitize.js sanitizeBody() — գլխի HTML/SVG/MathML-ի allow-list մաքրում
@@ -91,7 +101,7 @@ book-reader/
 
 - **Content-Security-Policy** (`<meta>`՝ `index.html`-ում, որովհետև GitHub Pages-ը header-ներ չի թույլատրում).
   script-ներ միայն մեր origin-ից (`'self'`), inline script և event handler չեն աշխատում, ցանցային հարցումներ՝
-  միայն `translate.googleapis.com`, նկարներ/տառատեսակներ՝ `data:`/`blob:` (և Google Fonts), `base-uri 'none'`,
+  միայն `translate.googleapis.com`, նկարներ/տառատեսակներ՝ մերը և `data:`/`blob:`, `base-uri 'none'`,
   `object-src`/`frame-src 'none'`։
 - **Երրորդ կողմի script չկա.** JSZip-ը և pdf.js-ը `vendor/`-ում են (JSZip-ը՝ SRI `integrity`-ով)։
 - **EPUB-ի մաքրում allow-list-ով** (`epub-sanitize.js`). թողնվում են միայն բովանդակության տարրերը (տեքստ, վերնագրեր,
@@ -106,6 +116,20 @@ book-reader/
 - `test-books/evil.epub`-ը պարունակում է այս բոլոր հարձակումները. բացիր այն և համոզվիր, որ ոչինչ չի աշխատում,
   արտաքինից ոչինչ չի բեռնվում, և ինտերֆեյսը չի փոխվում։
 
+## Արագություն և թարմացում
+
+- **Service worker** (`sw.js`). CSS-ը, JS-ը, տառատեսակները, `vendor/`-ը և պատկերակները՝ cache-first,
+  `index.html`-ը՝ network-first (3 վ-ից ավելի սպասելու դեպքում՝ քեշից)։ pdf.js-ը և JSZip-ը քեշավորվում են
+  առաջին օգտագործման ժամանակ, որ PDF չբացողը 1.7 ՄԲ չներբեռնի։ Google Translate-ի պատասխանները SW-ն չի քեշավորում։
+- **Նոր տարբերակ հրապարակելիս** փոխիր `CACHE_VERSION`-ը `sw.js`-ում **և** `<meta name="app-version">`-ը
+  `index.html`-ում (նույն արժեքով)։ Հին քեշերը ջնջվում են նոր SW-ի ակտիվացման ժամանակ։
+- Գիրքը ցույց է տրվում անմիջապես, գրադարանում պահվում է հետո։ Ձևաչափերի մոդուլները, JSZip-ը և pdf.js-ը
+  բեռնվում են միայն անհրաժեշտության դեպքում։
+- PDF. հեռախոսում պիքսելների խտությունը՝ առավելագույնը 2x, էջերի մանրապատկերները՝ 1.5x, հաջորդ էջը
+  նախապես նկարվում է ֆոնում։ EPUB-ի նկարներն ու տառատեսակները՝ `blob:` URL-ներով։
+- Գիշերային ռեժիմ. EPUB/TXT-ում գույների փոփոխականներ (filter-ը միայն PDF-ի և գծագրերի համար)։
+  Հեռախոսում վահանակների `backdrop-filter`-ը (blur) փոխարինված է կիսաթափանցիկ ֆոնով։
+
 ## Գաղափարներ բարելավման համար
 
 - Որոնում գրքում
@@ -118,8 +142,9 @@ book-reader/
 Գրադարանները պահված են `vendor/`-ում (նույն տարբերակները, որ առաջ բեռնվում էին CDN-ից).
 
 - [JSZip 3.10.1](https://stuk.github.io/jszip/) — EPUB (zip) բացելու համար. `vendor/jszip/jszip.min.js`
-  (cdnjs-ի ֆայլը, SHA-512-ը համընկնում է `index.html`-ի `integrity`-ի հետ)
-- [pdf.js 6.2.108](https://mozilla.github.io/pdf.js/) — PDF-ի համար (`pdfjs-dist` legacy build, բեռնվում է միայն PDF բացելիս).
+  (cdnjs-ի ֆայլը, SHA-512-ը համընկնում է `js/formats/epub.js`-ի `integrity`-ի հետ, բեռնվում է միայն EPUB բացելիս)
+- [pdf.js 6.2.108](https://mozilla.github.io/pdf.js/) — PDF-ի համար (`pdfjs-dist` modern `build/`, բեռնվում է միայն PDF բացելիս).
   `vendor/pdfjs/pdf.min.mjs` և `vendor/pdfjs/pdf.worker.min.mjs`
 
-Թարմացնելիս փոխարինիր ֆայլերը նույն անուններով և JSZip-ի համար թարմացրու `integrity`-ն։
+Թարմացնելիս փոխարինիր ֆայլերը նույն անուններով, JSZip-ի համար թարմացրու `integrity`-ն `epub.js`-ում,
+և փոխիր `CACHE_VERSION`-ը (տե՛ս վերևում)։ Տառատեսակները՝ [Google Fonts](https://fonts.google.com)-ից (OFL-1.1)։

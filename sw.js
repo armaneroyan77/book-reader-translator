@@ -48,8 +48,9 @@ self.addEventListener("install", (e) => {
   e.waitUntil(
     caches
       .open(CACHE)
-      // cache: "reload"՝ բրաուզերի HTTP քեշը շրջանցելու համար, որ նոր տարբերակը իսկապես նոր լինի
-      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "reload" }))))
+      // cache: "no-cache"՝ HTTP քեշի ֆայլը ստուգվում է սերվերում (304, գրեթե 0 բայթ), այնպես որ էջի հենց նոր
+      // բեռնած ֆայլերը երկրորդ անգամ չեն ներբեռնվում, բայց նոր տարբերակը միշտ նոր է
+      .then((c) => c.addAll(SHELL.map((u) => new Request(u, { cache: "no-cache" }))))
       .then(() => self.skipWaiting()),
   );
 });
