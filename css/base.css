@@ -1,0 +1,110 @@
+/* VOICE: calm, bookish tool that stays out of the way
+   IDEA: a real book page lying on a warm desk, a pencil-note card beside the word you touched
+   COLOUR and TYPE: desk #efe8dc, paper #fffdf8, ink #1e1b16, apricot #dd6b2a; night desk #14110d;
+   Literata for the book and the card, Noto Sans Armenian for the interface
+   LAYOUT: glass toolbar with reading progress, one centred page, floating pager pill, card at the word */
+:root {
+  color-scheme: light;
+  --bg: #efe8dc;
+  --bg2: #e6dccb;
+  --pg: #fffdf8;
+  --raise: #ffffff;
+  --ink: #1e1b16;
+  --mute: #776e60;
+  --line: #ddd2bf;
+  --soft: #f6efe3;
+  --acc: #dd6b2a;
+  --acc2: #b9521a;
+  --accsoft: rgb(221 107 42 / 0.12);
+  --glass: rgb(239 232 220 / 0.78);
+  --shadow: 0 1px 2px rgb(60 40 20 / 0.06), 0 12px 32px -12px rgb(60 40 20 / 0.28);
+  --ui: "Noto Sans Armenian", "Noto Sans", system-ui, sans-serif;
+  --serif: Literata, Georgia, serif;
+  /* գիշերային էջ (EPUB/TXT). նույն գույները, որ առաջ ստացվում էին filter: invert-ով, բայց առանց filter-ի */
+  --npg: #23211c;
+  --nink: #d6d0c7;
+  --nlink: #d28d62;
+  --ncode: #302c24;
+  --nline: #4b4335;
+  --glass-solid: rgb(239 232 220 / 0.96);
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #14110d;
+  --bg2: #1b1712;
+  --pg: #221d17;
+  --raise: #2a241d;
+  --ink: #ede5d7;
+  --mute: #a69b8a;
+  --line: #3a3229;
+  --soft: #2a241d;
+  --acc: #f08a45;
+  --acc2: #f5a26a;
+  --accsoft: rgb(240 138 69 / 0.14);
+  --glass: rgb(20 17 13 / 0.78);
+  --glass-solid: rgb(20 17 13 / 0.96);
+  --shadow: 0 1px 2px rgb(0 0 0 / 0.3), 0 16px 36px -12px rgb(0 0 0 / 0.7);
+}
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+html {
+  scroll-padding-top: 80px;
+}
+body {
+  margin: 0;
+  min-height: 100vh;
+  background:
+    radial-gradient(1200px 600px at 50% -200px, var(--pg), transparent 70%),
+    var(--bg);
+  background-attachment: fixed;
+  color: var(--ink);
+  font: 15px/1.55 var(--ui);
+  overflow-x: clip;
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 0.25s, color 0.25s;
+  /* նշումը (selection) չտարածվի header-ի, pager-ի, կողային ցուցակի վրա. նշվում է միայն գիրքը */
+  -webkit-user-select: none;
+  user-select: none;
+}
+.book,
+#pop,
+.dlg,
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+button,
+select,
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+}
+:where(header, .btn, .ib, #drop, .pager, .wl, #pop, #turn, #side) svg {
+  width: 18px;
+  height: 18px;
+  flex: none;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+:focus-visible {
+  outline: 2px solid var(--acc);
+  outline-offset: 2px;
+}
+::selection {
+  background: rgb(221 107 42 / 0.28);
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

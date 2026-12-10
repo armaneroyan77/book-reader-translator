@@ -49,8 +49,19 @@ book-reader/
 ├── manifest.json         «տեղադրել» հեռախոսում (անուն, պատկերակներ, standalone)
 ├── icons/                ծրագրի պատկերակներ
 ├── fonts/                Literata, Noto Sans Armenian, Noto Sans (woff2, OFL)
-├── css/style.css         ամբողջ ձևավորումը
-├── css/fonts.css         @font-face՝ fonts/-ի ֆայլերի համար
+├── css/                  ձևավորումը՝ բաժիններով (index.html-ում հենց այս հերթականությամբ)
+│   ├── fonts.css         @font-face՝ fonts/-ի ֆայլերի համար
+│   ├── base.css          փոփոխականներ, reset, ::selection
+│   ├── toolbar.css       վերևի գործիքագոտին
+│   ├── page.css          գրքի էջը, PDF-ի տեքստային շերտը
+│   ├── pager.css         ներքևի էջերի կոճակները
+│   ├── drop.css          ֆայլը գցելու պատուհանը
+│   ├── popup.css         թարգմանության քարտը
+│   ├── dialogs.css       պատուհաններ (տեքստ, բովանդակություն, բառեր)
+│   ├── fullscreen.css    էջի փոխում ոլորելով, ամբողջ էկրան, կողային ցուցակ
+│   ├── zoom.css          խոշորացում
+│   ├── library.css       սկզբի էկրանը (գրադարան)
+│   └── mobile.css        @media (max-width: 600px). միշտ վերջինը
 ├── js/                   տրամաբանությունը՝ ES մոդուլներով (առանց build-ի)
 │   ├── main.js           մուտքի կետ. միացնում է մոդուլները, բացում է օրինակ գիրքը
 │   ├── utils.js          $, esc, store, bookEl, status, bar, norm, clean, hash, openDlg

@@ -1,0 +1,286 @@
+@media (max-width: 600px) {
+  /* --- top bar --- */
+  header {
+    flex-wrap: nowrap;
+    gap: 8px;
+    padding: 8px 12px;
+    padding-top: max(8px, env(safe-area-inset-top));
+    /* backdrop-filter-ը կանխում է position:fixed-ը ներսի պանելի համար */
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+    background: var(--bg);
+  }
+  .brand {
+    width: auto;
+    flex: 1;
+    gap: 9px;
+  }
+  .logo {
+    width: 34px;
+    height: 34px;
+    border-radius: 10px;
+  }
+  header h1 {
+    font-size: 16px;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .mbar {
+    display: flex;
+    gap: 6px;
+    flex: none;
+  }
+  header .mbar .btn {
+    width: 42px;
+    height: 42px;
+    padding: 0;
+  }
+  #mWords {
+    width: auto !important;
+    padding: 0 10px 0 11px !important;
+    gap: 5px;
+  }
+
+  /* --- tools → bottom sheet --- */
+  .tools {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 25;
+    display: none;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px;
+    padding: 10px 16px calc(18px + env(safe-area-inset-bottom));
+    background: var(--pg);
+    border-top: 1px solid var(--line);
+    border-radius: 22px 22px 0 0;
+    box-shadow: 0 -20px 50px -20px rgb(0 0 0 / 0.45);
+    animation: up 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  body.menu .tools {
+    display: grid;
+  }
+  /* պանելը header-ի ներսում է, իսկ header-ը սեփական շերտ ունի. բարձրացնում ենք այն ֆոնից վեր */
+  body.menu header {
+    z-index: 26;
+  }
+  body.menu #menuBg {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: 24;
+    background: rgb(20 15 10 / 0.42);
+    animation: fade 0.18s ease-out;
+  }
+  .mhead {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 4px 0 2px;
+    font-size: 15px;
+  }
+  .mhead::before {
+    content: "";
+    position: absolute;
+    top: 8px;
+    left: 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 9px;
+    background: var(--line);
+  }
+  .tools > label[for="file"],
+  #listBtn,
+  .sep {
+    display: none !important;
+  }
+  header .tools .btn:not(.sel) {
+    width: auto;
+    height: 52px;
+    padding: 0 14px;
+    justify-content: flex-start;
+    gap: 10px;
+    font-size: 15px;
+  }
+  .tools .lbl,
+  .tools .m-only {
+    display: block;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+  .tools .btn.sel,
+  .tools .grp {
+    grid-column: 1 / -1;
+  }
+  .tools .btn.sel {
+    height: 52px;
+    padding: 0 6px 0 14px;
+  }
+  .tools .btn.sel select {
+    flex: 1;
+    font-size: 16px;
+    padding: 12px 30px 12px 8px;
+  }
+  .tools .grp {
+    display: flex;
+    align-items: center;
+  }
+  .tools .glab {
+    display: block;
+    flex: 1;
+    padding-left: 14px;
+    font-size: 15px;
+    font-weight: 500;
+  }
+  header .tools .grp .btn {
+    width: 64px;
+    justify-content: center;
+    border-left: 1px solid var(--line);
+  }
+
+  /* --- page: edge to edge --- */
+  main {
+    padding: 12px 0 24px;
+  }
+  #load,
+  .hint,
+  #lib {
+    padding: 0 16px;
+  }
+  #load b {
+    font-size: 17px;
+  }
+  .book {
+    border-radius: 0;
+    box-shadow:
+      0 1px 0 rgb(60 40 20 / 0.08),
+      0 -1px 0 rgb(60 40 20 / 0.08);
+  }
+  .book.flow {
+    padding: 26px 20px 34px;
+  }
+  .hint-d {
+    display: none;
+  }
+  .hint-m {
+    display: block;
+  }
+
+  /* --- pager --- */
+  .pager {
+    bottom: calc(12px + env(safe-area-inset-bottom));
+  }
+  .pager .btn.ico {
+    width: 46px;
+    height: 46px;
+  }
+  .pager input {
+    height: 38px;
+    font-size: 16px; /* 16px-ից փոքրը iPhone-ում մեծացնում է էջը */
+  }
+
+  /* --- translation card → bottom sheet --- */
+  #pop {
+    position: fixed;
+    left: 0 !important;
+    right: 0;
+    top: auto !important;
+    bottom: 0;
+    width: 100%;
+    max-height: 72vh;
+    overflow-y: auto;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding: 22px 18px calc(16px + env(safe-area-inset-bottom));
+    box-shadow: 0 -20px 50px -16px rgb(0 0 0 / 0.4);
+  }
+  #pop.show {
+    animation: up 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  #pop::before {
+    inset: 8px auto auto 50%;
+    width: 40px;
+    height: 4px;
+    margin-left: -20px;
+    border-radius: 9px;
+    background: var(--line);
+  }
+  #pTr {
+    font-size: 27px;
+  }
+  .ib {
+    width: 42px;
+    height: 42px;
+  }
+  .prow .btn {
+    min-height: 48px;
+    font-size: 15px;
+  }
+
+  /* --- dialogs → bottom sheets --- */
+  .dlg {
+    align-items: flex-end;
+    padding: 0;
+  }
+  .sheet {
+    width: 100%;
+    max-height: 88vh;
+    border-radius: 22px 22px 0 0;
+    border-bottom: 0;
+    padding: 20px 18px calc(18px + env(safe-area-inset-bottom));
+  }
+  .dlg.show .sheet {
+    animation: up 0.24s cubic-bezier(0.2, 0.8, 0.3, 1);
+  }
+  .end .btn {
+    flex: 1 1 100%;
+    min-height: 50px;
+  }
+  .toc button {
+    min-height: 48px;
+  }
+  textarea {
+    min-height: 40vh;
+  }
+  .wl li {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 40px;
+    padding-left: 14px;
+  }
+
+  /* --- full screen mode --- */
+  body.full main {
+    padding-top: calc(64px + env(safe-area-inset-top));
+  }
+  body.full #sideBtn,
+  body.full #exitFull {
+    top: max(12px, env(safe-area-inset-top));
+  }
+  #side {
+    width: min(200px, 60vw);
+  }
+  body.full.side #sideBtn {
+    left: 12px;
+  }
+
+  /* --- performance: backdrop-filter (blur) հեռախոսում ծանր է ոլորելիս. կիսաթափանցիկ միագույն ֆոն --- */
+  header,
+  .pager,
+  #exitFull,
+  body.full #sideBtn,
+  #side,
+  .dlg,
+  #drop {
+    backdrop-filter: none;
+    -webkit-backdrop-filter: none;
+  }
+  .pager,
+  #exitFull,
+  body.full #sideBtn,
+  #side {
+    background: var(--glass-solid); /* header-ն արդեն միագույն է (var(--bg)) */
+  }
+}

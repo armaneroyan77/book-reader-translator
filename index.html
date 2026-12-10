@@ -11,7 +11,7 @@
     />
     <meta name="theme-color" content="#efe8dc" />
     <!-- նույնը, ինչ sw.js-ի CACHE_VERSION-ը. թարմացնելիս փոխիր երկուսն էլ -->
-    <meta name="app-version" content="v1" />
+    <meta name="app-version" content="v2" />
     <link rel="manifest" href="manifest.json" />
     <link rel="icon" href="icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="icons/apple-touch-icon.png" />
@@ -23,7 +23,17 @@
     <!-- տառատեսակները՝ fonts/-ից (font-display: swap). գրքի հիմնական տառատեսակը՝ նախապես -->
     <link rel="preload" href="fonts/literata-latin.woff2" as="font" type="font/woff2" crossorigin />
     <link rel="stylesheet" href="css/fonts.css" />
-    <link rel="stylesheet" href="css/style.css" />
+    <link rel="stylesheet" href="css/base.css" />
+    <link rel="stylesheet" href="css/toolbar.css" />
+    <link rel="stylesheet" href="css/page.css" />
+    <link rel="stylesheet" href="css/pager.css" />
+    <link rel="stylesheet" href="css/drop.css" />
+    <link rel="stylesheet" href="css/popup.css" />
+    <link rel="stylesheet" href="css/dialogs.css" />
+    <link rel="stylesheet" href="css/fullscreen.css" />
+    <link rel="stylesheet" href="css/zoom.css" />
+    <link rel="stylesheet" href="css/library.css" />
+    <link rel="stylesheet" href="css/mobile.css" />
     <!-- մեկնարկին պետք եկող մոդուլները՝ զուգահեռ (առանց import-ների շղթայի սպասելու).
          ձևաչափերը (formats/), pdf.js-ը և JSZip-ը բեռնվում են միայն ֆայլ բացելիս -->
     <link rel="modulepreload" href="js/main.js" />
