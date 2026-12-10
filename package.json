@@ -1,0 +1,14 @@
+{
+  "name": "book-reader-translator",
+  "private": true,
+  "type": "module",
+  "description": "Գիրք-թարգմանիչ. ծրագիրը ինքը առանց build-ի է, package.json-ը միայն թեստերի համար է",
+  "scripts": {
+    "test": "playwright test",
+    "test:ui": "playwright test --ui"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.65.2",
+    "http-server": "^14.1.1"
+  }
+}

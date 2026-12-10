@@ -141,6 +141,25 @@ book-reader/
 - Գիշերային ռեժիմ. EPUB/TXT-ում գույների փոփոխականներ (filter-ը միայն PDF-ի և գծագրերի համար)։
   Հեռախոսում վահանակների `backdrop-filter`-ը (blur) փոխարինված է կիսաթափանցիկ ֆոնով։
 
+## Թեստեր
+
+Ավտոմատ end-to-end թեստեր [Playwright](https://playwright.dev)-ով (`tests/`)։ Ծրագիրը ինքը մնում է առանց build-ի.
+`package.json`-ը և `node_modules/`-ը պետք են միայն թեստերի համար։
+
+```bash
+npm install                      # @playwright/test և http-server (մեկ անգամ)
+npx playwright install chromium  # թեստերի բրաուզերը (մեկ անգամ)
+npm test                         # բոլոր թեստերը՝ desktop Chrome և հեռախոս (Pixel 7, touch)
+npm run test:ui                  # նույնը՝ Playwright-ի պատուհանում, քայլ առ քայլ
+```
+
+- Թեստերից առաջ ավտոմատ բացվում է սերվեր `http://127.0.0.1:4173`-ում (`playwright.config.js`)։
+- Ինտերնետ պետք չէ. Google Translate-ի հարցումներին պատասխանում է կեղծ թարգմանություն («ՓՈՐՁ»), իսկ մնացած
+  արտաքին հասցեները արգելված են։ Service worker-ը թեստերում անջատված է։
+- Թեստային գրքերը՝ `test-books/` (PDF, EPUB, `evil.epub`) և `tests/fixtures/book.txt`։
+- Ձախողման դեպքում screenshot-ը և trace-ը պահվում են `test-results/`-ում, հաշվետվությունը՝ `playwright-report/`-ում
+  (`npx playwright show-report`)։
+
 ## Գաղափարներ բարելավման համար
 
 - Որոնում գրքում
